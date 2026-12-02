@@ -24,14 +24,26 @@
       "main.js",
       "preload.js",
       "renderer/**",
+      "build/icon.png",
       "package.json"
     ],
     "win": {
       "target": "nsis",
-      "signAndEditExecutable": false
+      "signAndEditExecutable": false,
+      "icon": "build/icon.ico"
     },
     "asarUnpack": [
       "node_modules/sql.js/dist/*.wasm"
-    ]
+    ],
+    "directories": {
+      "buildResources": "build"
+    },
+    "nsis": {
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   }
 }

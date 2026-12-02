@@ -1150,7 +1150,7 @@ app.whenReady().then(() => {
   openArchive();
   startScanWatch();
   win = new BrowserWindow({
-    width: 1400, height: 860, minWidth: 900, minHeight: 600, backgroundColor: '#0b1437', title: 'مركز الشكاوى',
+    width: 1400, height: 860, minWidth: 900, minHeight: 600, backgroundColor: '#0b1437', title: 'مركز الشكاوى', icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   win.setMenuBarVisibility(false);
