@@ -192,16 +192,24 @@ const PUSH_TEXT = {
   resolved: (x) => ['تم حل شكواك', x.reply ? x.reply : 'تم إنجاز شكواك، يمكنك تقييم الخدمة من التطبيق'],
 };
 
+// مفتاح Firebase المدمج داخل البرنامج (firebase-key.json) فلا يحتاج المستخدم لاختياره؛ والملف المختار يدوياً من الإعدادات له الأولوية إن وُجد
+const BUNDLED_KEY = path.join(__dirname, 'firebase-key.json');
+function keyFile() {
+  const custom = store.get('serviceAccountPath');
+  if (custom && fs.existsSync(custom)) return custom;
+  return fs.existsSync(BUNDLED_KEY) ? BUNDLED_KEY : '';
+}
+
 async function connect() {
-  const s = store.store;
-  if (!s.serviceAccountPath || !fs.existsSync(s.serviceAccountPath)) return log('اختر ملف مفتاح Firebase أولاً من الإعدادات');
+  const keyPath = keyFile();
+  if (!keyPath) return log('لا يوجد ملف مفتاح Firebase: اختره من الإعدادات');
   try {
     if (unsub) { unsub(); unsub = null; }
     if (unsubStaff) { unsubStaff(); unsubStaff = null; }
     if (unsubDC) { unsubDC(); unsubDC = null; }
     seeded = false; lastState.clear();
     if (!admin.apps.length) {
-      admin.initializeApp({ credential: admin.credential.cert(JSON.parse(fs.readFileSync(s.serviceAccountPath, 'utf8'))) });
+      admin.initializeApp({ credential: admin.credential.cert(JSON.parse(fs.readFileSync(keyPath, 'utf8'))) });
     }
     db = admin.firestore();
     unsub = db.collection('complaints').onSnapshot(
@@ -813,9 +821,9 @@ async function analyzeNow(id, force = false) {
   }
 }
 
-ipcMain.handle('settings:get', () => store.store);
+ipcMain.handle('settings:get', () => ({ ...store.store, bundledKey: fs.existsSync(BUNDLED_KEY) }));
 // مسار مفتاح Firebase يُحفظ فقط عبر key:pick حتى لا تمسحه نسخة قديمة من الإعدادات
-ipcMain.handle('settings:set', (_, s) => { const { serviceAccountPath, ...rest } = s; store.set(rest); syncConfig(); });
+ipcMain.handle('settings:set', (_, s) => { const { serviceAccountPath, bundledKey, ...rest } = s; store.set(rest); syncConfig(); });
 ipcMain.handle('key:pick', async () => {
   const r = await dialog.showOpenDialog(win, { filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
   if (r.canceled) return store.get('serviceAccountPath');

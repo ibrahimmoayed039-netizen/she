@@ -282,7 +282,8 @@ function renderSettings() {
   const auto = h('input', { type: 'checkbox', checked: !!settings.auto });
   const autoCrew = h('input', { type: 'checkbox', checked: settings.autoCrew !== false });
   const usePriority = h('input', { type: 'checkbox', checked: settings.usePriority !== false });
-  const path = h('span', {}, settings.serviceAccountPath || 'لم يُحدد بعد');
+  const noKey = settings.bundledKey ? '✅ مدمج داخل البرنامج (لا حاجة لاختيار ملف)' : 'لم يُحدد بعد';
+  const path = h('span', {}, settings.serviceAccountPath || noKey);
   return [
     h('div', { class: 'card' },
       h('label', {}, 'طريقة التحليل'), provider,
@@ -303,7 +304,7 @@ function renderSettings() {
       h('label', {}, '🗄️ نسخة محلية ثانوية (SQLite) للشكاوى على هذا الحاسوب: نسخ احتياطي وتقارير، تبقى حتى لو حُذفت البيانات من الخادم'),
       h('button', { class: 'act', onclick: () => window.api.openArchive() }, 'فتح مجلد النسخة المحلية'),
       h('label', {}, 'ملف ربط قاعدة البيانات (JSON)'),
-      h('button', { class: 'act', onclick: async () => { const p = await window.api.pickKey(); settings.serviceAccountPath = p; path.textContent = p || 'لم يُحدد بعد'; } }, 'اختيار الملف'), ' ', path,
+      h('button', { class: 'act', onclick: async () => { const p = await window.api.pickKey(); settings.serviceAccountPath = p; path.textContent = p || noKey; } }, settings.bundledKey ? 'استبدال الملف (اختياري)' : 'اختيار الملف'), ' ', path,
       h('p', {}),
       h('button', {
         class: 'act',
@@ -1544,6 +1545,7 @@ function kpDashboard(tree) {
         keyRow)),
     h('div', { class: 'kp-grid' }, ...d.children.map((b) => kpTile(b, maxV))));
 }
+
 
 function renderReport() {
   const now = Date.now();
