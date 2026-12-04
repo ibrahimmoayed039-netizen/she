@@ -1154,6 +1154,7 @@ ipcMain.handle('ollama:test', async () => {
 ipcMain.handle('analyze', (_, id) => analyze(id, true));
 
 app.on('before-quit', () => { saveArchive(); });
+app.setAppUserModelId('com.shakawi.desktop');
 app.whenReady().then(() => {
   openArchive();
   startScanWatch();
