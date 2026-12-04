@@ -661,13 +661,14 @@ function askConfirm(msg) {
 }
 let crewAdd = { department: '', names: '', count: '1', msg: '' };
 // صف حساب: الاسم + كلمة مرور جديدة + تعطيل/تفعيل + حذف
+const openAcc = new Set();
 function accountRow(s, label) {
   const nm = h('input', { type: 'text', value: s.name || '', placeholder: 'الاسم' });
   const pw = h('input', { type: 'text', placeholder: 'كلمة مرور جديدة' });
   const st = h('span', { class: 'small' });
   const run = async (p, okText) => { st.textContent = '...'; const r = await p; st.textContent = r.ok ? '✅ ' + okText : '❌ ' + r.error; return r; };
-  return h('div', { class: s.disabled ? 'card' : 'card' },
-    h('b', {}, label + (s.disabled ? '  ⛔ معطَّل' : '')),
+  return h('details', { class: 'acc' + (s.disabled ? ' off' : ''), open: openAcc.has(s.id), ontoggle: (e) => { e.target.open ? openAcc.add(s.id) : openAcc.delete(s.id); } },
+    h('summary', {}, h('span', { class: 'acc-name' }, label), s.disabled ? h('span', { class: 'acc-off' }, '⛔ معطَّل') : '', h('span', { class: 'acc-edit' }, '✎ تعديل')),
     h('div', { class: 'bar' },
       nm, h('button', { class: 'act', onclick: () => run(window.api.setStaffName(s.id, nm.value), 'حُفظ الاسم') }, 'حفظ الاسم'),
       pw, h('button', { class: 'act', onclick: () => run(window.api.setStaffPassword(s.id, pw.value), 'تم تغيير كلمة المرور').then((r) => { if (r.ok) pw.value = ''; }) }, 'تغيير كلمة المرور'),
@@ -692,12 +693,11 @@ function deptStaffCard() {
   const f = deptStaffForm;
   const inp = (key, ph) => h('input', { type: 'text', placeholder: ph, value: f[key], oninput: (e) => { f[key] = e.target.value; } });
   const msg = h('div', { class: 'small' }, f.msg);
-  const accounts = staff.filter((s) => s.role !== 'crew');
+  const accounts = staff.filter((s) => s.role !== 'crew' && (s.departments[0] || '') === f.department);
   return h('div', { class: 'card' },
-    h('h3', {}, '👤 إنشاء حساب موظف قسم'),
+    h('h3', {}, '👤 إنشاء حساب موظف قسم — ' + f.department),
     h('p', { class: 'small' }, 'الحساب الذي يستلم شكاوى القسم ويُسند الكوادر.'),
     h('div', { class: 'bar' },
-      field('القسم', sel(depts.map((d) => [d, d]), f.department, (v) => { f.department = v; f.sector = ''; render(); })),
       field('القاطع', sel([['', 'بدون قاطع'], ...sectorsOf(f.department).map((x) => [x.name, x.name])], f.sector, (v) => { f.sector = v; })),
       field('الاسم (اختياري)', inp('name', 'اسم الموظف')),
       field('البريد', inp('email', 'staff@example.com')),
@@ -781,32 +781,50 @@ const sectorLabel = (name) => (name ? '🗺 ' + name : 'بدون قاطع');
 function deptPills() {
   const depts = allDepts();
   if (!sectorForm.department && depts.length) sectorForm.department = depts[0];
-  return h('div', { class: 'pills' }, h('span', { class: 'small' }, 'القسم:'),
+  return h('div', { class: 'pills' }, h('span', { class: 'small' }, '🏢 القسم:'),
     ...depts.map((d) => h('button', { class: 'pill' + (d === sectorForm.department ? ' on' : ''), onclick: () => { sectorForm.department = d; render(); } }, d)));
 }
+// إدخال بالوسوم: اكتب اسماً ثم Enter أو فاصلة، وEnter على حقل فارغ ينفّذ الإضافة
+function tagInput(get, set, ph, onSubmit) {
+  const wrap = h('div', { class: 'tags-in' });
+  const inp = h('input', { type: 'text', placeholder: ph });
+  const parts = (t) => t.split(/[،,;؛\n]/).map((v) => v.trim()).filter(Boolean);
+  const paint = () => wrap.replaceChildren(...parts(get()).map((t) => h('span', { class: 'tag' }, t + ' ', h('a', { href: '#', title: 'إزالة', onclick: (e) => { e.preventDefault(); set(parts(get()).filter((x) => x !== t).join('،')); paint(); } }, '✖'))), inp);
+  const commit = (keep) => { const v = parts(inp.value); if (v.length) { set([...new Set([...parts(get()), ...v])].join('،')); inp.value = ''; paint(); if (keep) inp.focus(); } return v.length > 0; };
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); if (!commit(true) && onSubmit) onSubmit(); }
+    else if (e.key === ',' || e.key === '،') { e.preventDefault(); commit(true); }
+    else if (e.key === 'Backspace' && !inp.value && parts(get()).length) { set(parts(get()).slice(0, -1).join('،')); paint(); inp.focus(); }
+  });
+  inp.addEventListener('blur', () => commit(false));
+  paint();
+  wrap.addEventListener('click', () => inp.focus());
+  return wrap;
+}
+let focusSec = '';
 function sectorManager() {
   const depts = allDepts();
   if (!sectorForm.department && depts.length) sectorForm.department = depts[0];
   const f = sectorForm, d = f.department;
   const msg = h('div', { class: 'small' }, f.msg);
   const secs = sectorsOf(d);
+  async function addSector() {
+    const name = f.name.trim(), areas = f.areas.split(/[،,;؛\n]/).map((v) => v.trim()).filter(Boolean);
+    if (!name) { f.msg = '❌ اكتب اسم القاطع أولاً'; return render(); }
+    const rest = (settings.sectors || []).filter((x) => !(x.dept === d && x.name === name));
+    const old = (settings.sectors || []).find((x) => x.dept === d && x.name === name);
+    f.name = ''; f.areas = '';
+    await saveSectors([...rest, { dept: d, name, areas: [...new Set([...(old ? old.areas : []), ...areas])] }], 'تم حفظ القاطع «' + name + '»');
+  }
   const crewsIn = (name) => staff.filter((s) => s.role === 'crew' && (s.sector || '') === name && s.departments.includes(d)).length;
   return h('div', { class: 'card' },
-    h('h3', {}, '🗺 القواطع والمناطق'),
-    deptPills(),
+    h('h3', {}, '🗺 القواطع والمناطق — ' + (d || '-')),
     h('div', { class: 'panel' },
-      h('b', {}, '➕ إضافة قاطع إلى «' + (d || '-') + '»'),
+      h('b', {}, '➕ إضافة قاطع جديد إلى «' + (d || '-') + '»'),
       h('div', { class: 'bar' },
-        field('اسم القاطع', h('input', { type: 'text', placeholder: 'مثال: قاطع الكرادة', value: f.name, oninput: (e) => { f.name = e.target.value; } })),
-        field('المناطق (افصل بفاصلة)', h('input', { type: 'text', placeholder: 'منطقة 1، منطقة 2', value: f.areas, oninput: (e) => { f.areas = e.target.value; } })),
-        h('button', { class: 'act', onclick: async () => {
-          const name = f.name.trim(), areas = f.areas.split(/[،,;؛\n]/).map((v) => v.trim()).filter(Boolean);
-          if (!name) { f.msg = 'اكتب اسم القاطع'; return render(); }
-          const rest = (settings.sectors || []).filter((x) => !(x.dept === d && x.name === name));
-          const old = (settings.sectors || []).find((x) => x.dept === d && x.name === name);
-          f.name = ''; f.areas = '';
-          await saveSectors([...rest, { dept: d, name, areas: [...new Set([...(old ? old.areas : []), ...areas])] }], 'تم حفظ القاطع');
-        } }, 'إضافة / تحديث')),
+        field('اسم القاطع', h('input', { type: 'text', placeholder: 'مثال: قاطع الكرادة', value: f.name, oninput: (e) => { f.name = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); const t = e.target.closest('.bar').querySelector('.tags-in input'); if (t) t.focus(); } } })),
+        field('المناطق — اكتب منطقة واضغط Enter', tagInput(() => f.areas, (v) => { f.areas = v; }, 'مثال: الكرادة داخل', () => addSector())),
+        h('button', { class: 'act primary-wide', onclick: () => addSector() }, '➕ إضافة القاطع')),
       h('p', { class: 'small' }, 'إذا كان القاطع موجوداً تُضاف المناطق الجديدة إلى مناطقه. تُصنَّف الشكوى تلقائياً إلى القاطع إذا ورد اسمه أو إحدى مناطقه في فرعها أو عنوانها أو نصها.')),
     msg,
     secs.length ? h('div', { class: 'sec-grid' },
@@ -814,6 +832,16 @@ function sectorManager() {
         h('b', {}, '🗺 ' + x.name),
         h('div', { class: 'small' }, x.areas.length + ' منطقة • ' + crewsIn(x.name) + ' كادر'),
         h('div', { class: 'areas' }, ...(x.areas.length ? x.areas.map((a) => areaChip(d, x.name, a)) : [h('span', { class: 'none' }, 'لم تُحدَّد مناطق')])),
+        (() => {
+          const inp = h('input', { type: 'text', class: 'quick-add', placeholder: '＋ أضف منطقة (Enter)', onkeydown: async (e) => {
+            if (e.key !== 'Enter') return; e.preventDefault();
+            const v = e.target.value.split(/[،,;؛]/).map((z) => z.trim()).filter(Boolean); if (!v.length) return;
+            focusSec = x.name;
+            await saveSectors((settings.sectors || []).map((y) => (y.dept === d && y.name === x.name ? { ...y, areas: [...new Set([...y.areas, ...v])] } : y)), 'أُضيفت المنطقة إلى «' + x.name + '»');
+          } });
+          if (focusSec === x.name) setTimeout(() => { inp.focus(); focusSec = ''; }, 0);
+          return inp;
+        })(),
         h('button', { class: 'act sec-del-btn', title: 'حذف القاطع', onclick: (e) => { e.preventDefault(); deleteSector(d, x.name); } }, '🗑 حذف القاطع'))))
       : h('div', { class: 'empty' }, 'لا توجد قواطع في هذا القسم بعد — أضف أول قاطع من النموذج أعلاه'));
 }
@@ -829,13 +857,17 @@ function overviewPanel() {
   const uncovered = secs.reduce((n, x) => n + x.areas.filter((a) => !coverOf(crews.filter((s) => (s.sector || '') === x.name), a).length).length, 0);
   const loose = crews.filter((s) => !s.sector || !secs.some((x) => x.name === s.sector));
   const chip = (s) => h('span', { class: 'chip' + (s.disabled ? ' warn' : '') }, '🚧 ' + s.crew + (s.name ? ' (' + s.name + ')' : ''));
+  const step = (n, t, d) => h('div', { class: 'step' }, h('i', {}, String(n)), h('div', {}, h('b', {}, t), h('small', {}, d)));
   const steps = h('div', { class: 'steps' },
-    h('span', {}, '① أضف القواطع ومناطقها'), h('span', {}, '② أنشئ حسابات الكوادر داخل القاطع'), h('span', {}, '③ حدّد المناطق التي يغطيها كل كادر'));
-  const kpi = h('div', { class: 'sum' },
-    h('span', { class: 'chip' }, '🗺 قواطع: ' + secs.length),
-    h('span', { class: 'chip' }, '📍 مناطق: ' + allAreas),
-    h('span', { class: 'chip' }, '🚧 كوادر: ' + crews.length),
-    h('span', { class: 'chip ' + (uncovered ? 'warn' : 'ok') }, uncovered ? '⚠ مناطق بلا كادر: ' + uncovered : '✅ كل المناطق مغطاة'));
+    step(1, 'أضف القواطع', 'حدّد القاطع ومناطقه داخل القسم'),
+    step(2, 'أنشئ حسابات الكوادر', 'داخل القاطع المناسب'),
+    step(3, 'وزّع المناطق', 'حدّد ما يغطيه كل كادر'));
+  const stat = (ico, n, l, cls) => h('div', { class: 'stat ' + (cls || '') }, h('span', { class: 'stat-ico' }, ico), h('div', {}, h('b', {}, String(n)), h('small', {}, l)));
+  const kpi = h('div', { class: 'stats' },
+    stat('🗺', secs.length, 'قواطع'),
+    stat('📍', allAreas, 'مناطق'),
+    stat('🚧', crews.length, 'كوادر'),
+    stat(uncovered ? '⚠' : '✅', uncovered, uncovered ? 'مناطق بلا كادر' : 'كل المناطق مغطاة', uncovered ? 'warn' : 'ok'));
   const blocks = secs.map((x) => {
     const inSec = crews.filter((s) => (s.sector || '') === x.name);
     const noArea = inSec.filter((s) => !(s.areas || []).length);
@@ -848,7 +880,7 @@ function overviewPanel() {
         !x.areas.length ? h('p', { class: 'small' }, 'لم تُحدَّد مناطق لهذا القاطع') : '',
         noArea.length ? h('div', { class: 'area-row' }, h('b', {}, '🧩 كوادر القاطع دون تحديد مناطق'), h('div', {}, ...noArea.map(chip))) : ''));
   });
-  return h('div', {}, deptPills(), kpi,
+  return h('div', {}, kpi,
     secs.length ? '' : steps,
     ...blocks,
     loose.length ? h('div', { class: 'sec-group' },
@@ -861,9 +893,20 @@ function overviewPanel() {
 let setupTab = 'overview';
 const SETUP_TABS = [['overview', '🧭 نظرة عامة'], ['sectors', '🗺 القواطع والمناطق'], ['crews', '🚧 الكوادر وحساباتهم'], ['staff', '👥 موظفو الأقسام']];
 function renderSetup() {
-  const bar = h('div', { class: 'subtabs' }, ...SETUP_TABS.map(([k, l]) => h('button', { class: 'subtab' + (k === setupTab ? ' on' : ''), onclick: () => { setupTab = k; render(); } }, l)));
+  const depts = allDepts();
+  if (!sectorForm.department && depts.length) sectorForm.department = depts[0];
+  const D = sectorForm.department;
+  // القسم المختار في الأعلى يُطبَّق على كل النماذج
+  if (crewForm.department !== D) { crewForm.department = D; crewForm.sector = ''; crewForm.areas = []; crewForm.crew = ''; }
+  crewAdd.department = D;
+  if (deptStaffForm.department !== D) { deptStaffForm.department = D; deptStaffForm.sector = ''; }
+  const cnt = { overview: '', sectors: sectorsOf(D).length, crews: staff.filter((s) => s.role === 'crew' && s.departments.includes(D)).length, staff: staff.filter((s) => s.role !== 'crew' && s.departments.includes(D)).length };
+  const bar = h('div', { class: 'subtabs' }, ...SETUP_TABS.map(([k, l]) => h('button', { class: 'subtab' + (k === setupTab ? ' on' : ''), onclick: () => { setupTab = k; render(); } }, l, cnt[k] !== '' ? h('em', { class: 'cnt' }, String(cnt[k])) : '')));
   const body = setupTab === 'overview' ? [overviewPanel()] : setupTab === 'sectors' ? [sectorManager()] : setupTab === 'crews' ? [crewManager(), crewAccounts()] : [deptStaffCard()];
-  return [bar, ...body];
+  const hero = h('div', { class: 'setup-hero' },
+    h('div', { class: 'hero-ico' }, '🧭'),
+    h('div', { class: 'hero-t' }, h('b', {}, 'توزيع الكوادر والقواطع'), h('span', {}, 'اختر القسم ثم أضف القواطع ← الكوادر ← وزّع المناطق')));
+  return [h('div', { class: 'setup-page' }, hero, deptPills(), bar, ...body)];
 }
 function crewManager() {
   const depts = allDepts();
@@ -875,10 +918,9 @@ function crewManager() {
   ])];
   const names = h('input', { type: 'text', placeholder: 'كادر 1، كادر 2، كادر 3', value: crewAdd.names, oninput: (e) => { crewAdd.names = e.target.value; } });
   return h('div', { class: 'card' },
-    h('h3', {}, '🧰 كوادر الأقسام'),
+    h('h3', {}, '🧰 ١) أسماء الكوادر — ' + crewAdd.department),
     h('p', { class: 'small' }, 'أضف أسماء الكوادر التي يُسنِد إليها موظفو القسم الشكاوى. تُحفظ مباشرة وتظهر في قائمة الإسناد في تطبيق الموظف عند فتحه (دون الدخول إلى Firebase).'),
     h('div', { class: 'bar' },
-      field('القسم', sel(depts.map((d) => [d, d]), crewAdd.department, (v) => { crewAdd.department = v; })),
       field('أسماء الكوادر (افصل بفاصلة)', names),
       field('العدد (يُرقِّم الاسم: كادر ← كادر 1، كادر 2…)', h('input', { type: 'number', min: '1', max: '50', value: crewAdd.count, oninput: (e) => { crewAdd.count = e.target.value; } })),
       h('button', { class: 'act', onclick: async () => {
@@ -894,7 +936,7 @@ function crewManager() {
         render();
       } }, 'إضافة')),
     msg,
-    ...depts.map((d) => {
+    ...depts.filter((d) => d === crewAdd.department).map((d) => {
       const ns = namesOf(d);
       return ns.length ? h('div', { class: 'sum' }, h('b', {}, d + ': '),
         ...ns.map((k) => h('span', { class: 'chip' }, '🚧 ' + k + ' ',
@@ -932,12 +974,11 @@ function crewAccounts() {
   if (!crewForm.department && depts.length) crewForm.department = depts[0];
   const msg = h('div', { class: 'small' }, crewForm.msg);
   const inp = (key, ph, type) => h('input', { type: type || 'text', placeholder: ph, value: crewForm[key], oninput: (e) => { crewForm[key] = e.target.value; } });
-  const accounts = staff.filter((s) => s.role === 'crew');
+  const accounts = staff.filter((s) => s.role === 'crew' && (s.departments[0] || '') === crewForm.department);
   return h('div', { class: 'card' },
-    h('h3', {}, '➕ إنشاء حساب كادر ميداني'),
+    h('h3', {}, '➕ ٢) إنشاء حساب كادر ميداني — ' + crewForm.department),
     h('p', { class: 'small' }, 'يرى حساب الكادر شكاواه المُسندة إليه فقط، ويضغط «وصلت إلى الموقع» ثم يرسل الإنجاز.'),
     h('div', { class: 'bar' },
-      field('القسم', sel(depts.map((d) => [d, d]), crewForm.department, (v) => { crewForm.department = v; crewForm.sector = ''; crewForm.areas = []; render(); })),
       field('القاطع', sel([['', 'بدون قاطع'], ...sectorsOf(crewForm.department).map((x) => [x.name, x.name])], crewForm.sector, (v) => { crewForm.sector = v; crewForm.areas = []; render(); })),
       field('المناطق التي يغطيها', areaPicker(crewForm.department, crewForm.sector, crewForm.areas, (v) => { crewForm.areas = v; })),
       field('اسم الكادر (اختر من كوادر القسم)', (() => {

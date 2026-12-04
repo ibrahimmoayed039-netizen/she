@@ -376,3 +376,147 @@ button.act.on{background:linear-gradient(180deg,#f59e0b,#c2410c);box-shadow:0 4p
 .kp-slab-l{fill:#c3cfe8}.kp-slab-r{fill:#a9b8d9}
 @media (prefers-color-scheme:dark){.kp-slab-l{fill:#26356b}.kp-slab-r{fill:#1b2754}}
 .kp-bar{cursor:default}
+
+/* =====================================================================
+   تصميم جديد لصفحة «توزيع الكوادر والقواطع» — مقيَّد بـ .setup-page
+   ===================================================================== */
+.setup-page{--r:18px;--soft:color-mix(in srgb,var(--primary) 8%,var(--surface));display:grid;gap:16px}
+
+/* ---- الترويسة ---- */
+.setup-hero{display:flex;align-items:center;gap:16px;padding:20px 24px;border-radius:22px;color:#fff;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,#1e3a8a 0%,#4338ca 55%,#7c3aed 100%);box-shadow:0 14px 34px -10px rgba(67,56,202,.55)}
+.setup-hero::before,.setup-hero::after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.08)}
+.setup-hero::before{width:220px;height:220px;inset-inline-end:-60px;top:-110px}
+.setup-hero::after{width:140px;height:140px;inset-inline-end:120px;bottom:-90px}
+.hero-ico{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;font-size:28px;flex:none;
+  background:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.35);backdrop-filter:blur(6px)}
+.hero-t{position:relative;display:flex;flex-direction:column;gap:3px}
+.hero-t b{font-size:21px;letter-spacing:.2px}
+.hero-t span{font-size:13.5px;opacity:.85}
+
+/* ---- التبويبات الفرعية (شريط مقسَّم) ---- */
+.setup-page .subtabs{margin:0;padding:5px;gap:4px;border-radius:16px;background:var(--surface2);box-shadow:var(--inset);border:1px solid var(--border)}
+.setup-page .subtab{min-width:140px;border-radius:12px;color:var(--muted);font-weight:600;padding:11px 14px}
+.setup-page .subtab:hover{background:var(--surface);color:var(--text)}
+.setup-page .subtab.on{color:var(--primary);background:var(--surface);box-shadow:var(--sh-sm),var(--hl);font-weight:800}
+
+/* ---- أزرار اختيار القسم ---- */
+.setup-page .pills{margin:0;padding:10px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--sh-sm)}
+.setup-page .pill{padding:7px 16px;font-weight:600;transition:all .15s}
+.setup-page .pill.on{background:linear-gradient(135deg,var(--primary),var(--accent));border-color:transparent;box-shadow:0 5px 14px rgba(79,70,229,.35)}
+
+/* ---- بطاقات الإحصاء ---- */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat{display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:var(--r);background:var(--surface);border:1px solid var(--border);box-shadow:var(--sh-sm),var(--hl);
+  border-inline-start:5px solid var(--primary)}
+.stat-ico{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:22px;background:var(--soft)}
+.stat b{display:block;font-size:26px;line-height:1.1;color:var(--text)}
+.stat small{color:var(--muted);font-size:12.5px}
+.stat.ok{border-inline-start-color:#22c55e}.stat.ok .stat-ico{background:var(--ok-bg)}
+.stat.warn{border-inline-start-color:#f97316}.stat.warn .stat-ico{background:var(--warn-bg)}
+
+/* ---- خطوات البدء ---- */
+.setup-page .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:0}
+.step{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:var(--r);background:var(--surface);border:1px dashed var(--primary)}
+.step i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;color:#fff;flex:none;
+  background:linear-gradient(135deg,var(--primary),var(--accent));box-shadow:0 4px 10px rgba(79,70,229,.35)}
+.step b{display:block;font-size:14px}.step small{color:var(--muted);font-size:12px}
+
+/* ---- مجموعة القاطع ---- */
+.setup-page .sec-group{margin:0;border-radius:var(--r);background:var(--surface);box-shadow:var(--sh),var(--hl);border:1px solid var(--border)}
+.setup-page .sec-head{padding:14px 18px;background:linear-gradient(100deg,#2563eb,#6d28d9)}
+.setup-page .sec-head.none{background:linear-gradient(100deg,#475569,#64748b)}
+.setup-page .sec-ico{width:38px;height:38px;border-radius:12px;font-size:19px}
+.setup-page .sec-count{background:rgba(255,255,255,.2);padding:4px 14px}
+.setup-page .sec-body{padding:12px 14px 6px}
+.setup-page .sec-areas{padding:12px 16px 2px}
+
+/* ---- صفوف المناطق وحالة التغطية ---- */
+.setup-page .area-row{padding:11px 14px;margin-bottom:8px;border:1px solid var(--border);border-radius:14px;background:var(--surface2);
+  border-inline-start:5px solid #22c55e;gap:12px}
+.setup-page .area-row:last-child{border-bottom:1px solid var(--border)}
+.setup-page .area-row>b{min-width:160px}
+.setup-page .area-row.miss{background:var(--warn-bg);border-color:rgba(234,88,12,.3);border-inline-start-color:#f97316;border-radius:14px}
+
+/* ---- الشارات ---- */
+.setup-page .chip{padding:6px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--sh-sm);font-weight:600}
+.setup-page .chip.warn{background:var(--warn-bg)}.setup-page .chip.ok{background:var(--ok-bg)}
+.setup-page .area{display:inline-flex;align-items:center;gap:4px;padding:5px 12px!important;border-radius:999px;font-size:12.5px!important;
+  background:var(--soft)!important;border:1px solid color-mix(in srgb,var(--primary) 22%,transparent);font-weight:600}
+
+/* ---- بطاقات القواطع (شبكة) ---- */
+.setup-page .sec-grid{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin:14px 0 0}
+.setup-page .sec-card{padding:16px 18px;border-radius:var(--r);border:1px solid var(--border);border-top:0;box-shadow:var(--sh),var(--hl);overflow:hidden;
+  transition:transform .18s,box-shadow .18s}
+.setup-page .sec-card::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:linear-gradient(90deg,#2563eb,#7c3aed)}
+.setup-page .sec-card:hover{transform:translateY(-3px);box-shadow:var(--sh-up),var(--hl)}
+.setup-page .sec-card b{font-size:16px;margin-top:4px}
+.setup-page .sec-card .small{margin-top:4px}
+.setup-page .sec-card .sec-del-btn{width:100%;margin-top:14px;background:var(--danger-bg);color:var(--danger);box-shadow:none;border:1px solid rgba(220,38,38,.25)}
+.setup-page .sec-card .sec-del-btn:hover{background:var(--danger);color:#fff}
+
+/* ---- النماذج والبطاقات ---- */
+.setup-page .card{border-radius:var(--r);padding:20px 22px}
+.setup-page .card:hover{transform:none}
+.setup-page .card>h3{display:flex;align-items:center;gap:8px;font-size:18px;margin-bottom:4px}
+.setup-page .card>h3+.small,.setup-page .card>h3+p{color:var(--muted);font-size:13px}
+.setup-page .bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 16px;align-items:end;margin-top:10px}
+.setup-page .bar label{font-weight:700;color:var(--text);font-size:12.5px}
+.setup-page .bar input[type=text],.setup-page .bar input[type=number],.setup-page .bar select{width:100%}
+.setup-page .bar>button.act{align-self:end;height:42px;margin:0}
+.setup-page .panel{border:1px solid var(--border);border-style:solid;background:var(--soft);border-radius:16px;padding:16px 18px}
+.setup-page .panel>b{display:block;margin-bottom:4px}
+.setup-page .area-picks{padding:10px 12px;border-radius:12px;background:var(--surface2);box-shadow:var(--inset);max-width:none;gap:8px 14px}
+.setup-page .area-pick{padding:3px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-weight:500}
+.setup-page .area-pick.all{background:var(--soft);font-weight:800}
+
+/* حسابات الموظفين/الكوادر داخل المجموعة: أزرار ثانوية هادئة */
+.setup-page .sec-body .card{border-radius:14px;padding:14px 16px;box-shadow:var(--sh-sm),var(--hl);background:var(--surface)}
+.setup-page .sec-body .card .bar{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.setup-page .sec-body button.act{background:var(--soft);color:var(--primary);box-shadow:none;border:1px solid color-mix(in srgb,var(--primary) 30%,transparent);font-weight:600}
+.setup-page .sec-body button.act:hover{background:var(--primary);color:#fff}
+.setup-page .empty{border-radius:var(--r);padding:36px}
+
+@media (max-width:760px){.setup-hero{padding:16px}.hero-t b{font-size:18px}.setup-page .subtab{min-width:46%}}
+
+/* مسافات منتظمة داخل «نظرة عامة» */
+.setup-page>div:not([class]){display:grid;gap:14px;align-content:start}
+.setup-page .area-row>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+/* اختيار المناطق داخل بطاقة الحساب: عرض كامل وصف أفقي */
+.setup-page .bar .area-edit{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.setup-page .area-edit .area-picks{flex:1;min-width:240px;display:flex;flex-direction:row;flex-wrap:wrap}
+.setup-page .area-edit>b{font-size:13px}
+
+/* ===== إدخال أسهل وتنظيم أوضح ===== */
+/* عدّاد على التبويبات */
+.cnt{font-style:normal;margin-inline-start:8px;min-width:22px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:800;background:var(--soft);color:var(--primary);display:inline-block}
+.setup-page .subtab.on .cnt{background:var(--primary);color:#fff}
+
+/* إدخال الوسوم */
+.tags-in{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:42px;padding:6px 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface2);box-shadow:var(--inset);cursor:text}
+.tags-in:focus-within{border-color:var(--primary);box-shadow:var(--inset),0 0 0 4px rgba(37,99,235,.22)}
+.tags-in input[type=text]{flex:1;min-width:140px;width:auto!important;border:0!important;background:transparent!important;box-shadow:none!important;padding:5px 4px!important}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--soft);color:var(--primary);border:1px solid color-mix(in srgb,var(--primary) 28%,transparent)}
+.tag a{color:var(--muted);text-decoration:none;font-size:11px}.tag a:hover{color:var(--danger)}
+.setup-page .bar>label:has(.tags-in){grid-column:span 2}
+.primary-wide{height:42px}
+
+/* إضافة منطقة سريعة داخل بطاقة القاطع */
+.quick-add{margin-top:12px;width:100%;border-style:dashed!important;background:var(--surface)!important;font-size:13px!important}
+.quick-add:focus{border-style:solid!important}
+
+/* حسابات قابلة للطي */
+.acc{border:1px solid var(--border);border-radius:14px;background:var(--surface);margin:0 0 8px;box-shadow:var(--sh-sm),var(--hl);overflow:hidden}
+.acc>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:11px 14px;cursor:pointer;font-weight:700;font-size:14px}
+.acc>summary::-webkit-details-marker{display:none}
+.acc>summary::before{content:"◂";color:var(--muted);transition:transform .15s;font-size:12px}
+.acc[open]>summary::before{transform:rotate(-90deg)}
+.acc>summary:hover{background:var(--surface2)}
+.acc-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-off{font-size:12px;padding:2px 10px;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
+.acc-edit{font-size:12px;font-weight:600;color:var(--primary);opacity:.8}
+.acc.off{opacity:.8;border-style:dashed}
+.acc[open]{border-color:var(--primary)}
+.acc>.bar{padding:6px 14px 14px;border-top:1px solid var(--border);background:var(--surface2);margin:0}
+.setup-page .sec-body details.acc{box-shadow:var(--sh-sm),var(--hl)}
