@@ -124,39 +124,40 @@ fun compressImage(ctx: Context, uri: Uri): String {
     return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
 }
 
-/** يحدد الموقع الحالي: آخر موقع معروف إن كان حديثاً، وإلا طلب موقع جديد (حتى 12 ثانية) */
+/** أقصى هامش خطأ مقبول للموقع (بالمتر) */
+const val MAX_ACCURACY_M = 50f
+
+/** موقع جديد دقيق: يجمع قراءات GPS والشبكة حتى 25 ثانية ويتوقف عند دقة 15م. لا يعتمد على مواقع قديمة محفوظة */
 @SuppressLint("MissingPermission")
-suspend fun getMyLocation(ctx: Context): Pair<Double, Double>? {
+suspend fun getMyLocation(ctx: Context): Location? {
     val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-    val provs = try { lm.getProviders(true) } catch (e: Exception) { emptyList() }
+    val provs = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        .filter { try { lm.isProviderEnabled(it) } catch (e: Exception) { false } }
+    if (provs.isEmpty()) return null
     var best: Location? = null
-    for (p in provs) {
-        val l = try { lm.getLastKnownLocation(p) } catch (e: Exception) { null }
-        if (l != null && (best == null || l.time > best.time)) best = l
-    }
-    if (best != null && System.currentTimeMillis() - best.time < 5 * 60_000) return best.latitude to best.longitude
-    val prov = when {
-        provs.contains(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-        provs.contains(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-        else -> null
-    }
-    if (prov != null) {
-        val fresh = withTimeoutOrNull(12000) {
-            suspendCancellableCoroutine<Location?> { c ->
+    var listener: LocationListener? = null
+    try {
+        withTimeoutOrNull(25000) {
+            suspendCancellableCoroutine<Unit> { c ->
                 val l = object : LocationListener {
-                    override fun onLocationChanged(loc: Location) { if (c.isActive) c.resume(loc) }
+                    override fun onLocationChanged(loc: Location) {
+                        val b = best
+                        if (loc.hasAccuracy() && (b == null || loc.accuracy < b.accuracy)) best = loc
+                        if (loc.hasAccuracy() && loc.accuracy <= 15f && c.isActive) c.resume(Unit)
+                    }
                     override fun onProviderEnabled(p: String) {}
                     override fun onProviderDisabled(p: String) {}
                     @Deprecated("old API")
                     override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
                 }
-                try { lm.requestSingleUpdate(prov, l, Looper.getMainLooper()) } catch (e: Exception) { if (c.isActive) c.resume(null) }
-                c.invokeOnCancellation { try { lm.removeUpdates(l) } catch (e: Exception) { } }
+                listener = l
+                provs.forEach { try { lm.requestLocationUpdates(it, 1000L, 0f, l, Looper.getMainLooper()) } catch (e: Exception) { } }
             }
         }
-        if (fresh != null) return fresh.latitude to fresh.longitude
+    } finally {
+        listener?.let { try { lm.removeUpdates(it) } catch (e: Exception) { } }
     }
-    return best?.let { it.latitude to it.longitude }
+    return best
 }
 
 /** المواطن يؤكد أن المشكلة حُلّت فعلاً */
@@ -275,19 +276,23 @@ fun NewTab(onSent: () -> Unit) {
             cats = (dc.get("list") as? List<*>)?.mapNotNull { (it as? String)?.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
         } catch (e: Exception) { }
     }
-    var loc by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var loc by remember { mutableStateOf<Location?>(null) }
     var locBusy by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { img = it }
     fun fetchLoc() {
         scope.launch {
             locBusy = true
-            loc = try { getMyLocation(ctx) } catch (e: Exception) { null }
+            loc = null
+            val found = try { getMyLocation(ctx) } catch (e: Exception) { null }
             locBusy = false
-            if (loc == null) Toast.makeText(ctx, "تعذر تحديد الموقع، فعّل GPS وحاول مجدداً", Toast.LENGTH_LONG).show()
+            if (found == null) Toast.makeText(ctx, "تعذر تحديد الموقع، فعّل GPS وحاول مجدداً", Toast.LENGTH_LONG).show()
+            else if (found.accuracy > MAX_ACCURACY_M) Toast.makeText(ctx, "الموقع غير دقيق (±${found.accuracy.toInt()} م). اخرج إلى مكان مكشوف وحاول مجدداً", Toast.LENGTH_LONG).show()
+            else loc = found
         }
     }
-    val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) fetchLoc() else Toast.makeText(ctx, "لم يُسمح بالوصول إلى الموقع", Toast.LENGTH_SHORT).show()
+    val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        if (res[Manifest.permission.ACCESS_FINE_LOCATION] == true) fetchLoc()
+        else Toast.makeText(ctx, "اسمح بالموقع «الدقيق» من إعدادات التطبيق لإرسال الشكوى", Toast.LENGTH_LONG).show()
     }
 
     Column(
@@ -329,12 +334,20 @@ fun NewTab(onSent: () -> Unit) {
             enabled = !locBusy, modifier = Modifier.fillMaxWidth(),
             onClick = {
                 if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) fetchLoc()
-                else locPerm.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                else locPerm.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             }
-        ) { Text(if (locBusy) "جارٍ تحديد الموقع..." else if (loc == null) "📍 إرفاق موقعي الحالي" else "📍 تم تحديد الموقع ✓ (تحديث)") }
+        ) { Text(if (locBusy) "جارٍ تحديد الموقع بدقة..." else if (loc == null) "📍 تحديد موقع المشكلة (إجباري)" else "📍 تم التحديد بدقة ±${loc!!.accuracy.toInt()} م ✓ (تحديث)") }
+        loc?.let { l ->
+            GhostButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                try {
+                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=${l.latitude},${l.longitude}")))
+                } catch (e: Exception) { Toast.makeText(ctx, "لا يوجد تطبيق لعرض الخريطة", Toast.LENGTH_SHORT).show() }
+            }) { Text("🗺 تأكد من الموقع على الخريطة") }
+        }
+        if (loc == null) Alert("قف عند مكان المشكلة وحدد الموقع لإرسال الشكوى")
         VoiceRecorderCard(voiceFile, voiceSec, onResult = { f, sc -> voiceFile = f; voiceSec = sc }, onRecording = { voiceRec = it })
         DepthButton(
-            enabled = !busy && !voiceRec && (text.isNotBlank() || img != null || voiceFile != null) && areaOk,
+            enabled = !busy && !voiceRec && (text.isNotBlank() || img != null || voiceFile != null) && areaOk && loc != null && !locBusy,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 scope.launch {
@@ -358,7 +371,7 @@ fun NewTab(onSent: () -> Unit) {
                             "status" to "new", "reply" to "",
                             "createdAt" to FieldValue.serverTimestamp()
                         )
-                        loc?.let { data["lat"] = it.first; data["lng"] = it.second }
+                        loc?.let { data["lat"] = it.latitude; data["lng"] = it.longitude; data["locAccuracy"] = it.accuracy.toDouble() }
                         if (title.isBlank()) data["autoTitle"] = true
                         if (vb.isNotEmpty()) { data["voiceB64"] = vb; data["voiceSec"] = voiceSec.toLong() }
                         if (category.isNotBlank()) data["category"] = category

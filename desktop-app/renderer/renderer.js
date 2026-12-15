@@ -59,7 +59,7 @@ function timeline(c) {
     ['➡️', 'التوجيه إلى القسم', 'system', c.routedMs, c.department || ''],
     ['🚧', 'إسناد الشكوى للكادر', 'dept', c.crewMs, crewN ? 'استلمها: ' + crewN : ''],
     ['📍', 'وصول الكادر إلى الموقع', 'crew', c.arrivedMs, ''],
-    ['📋', 'تقرير الكشف', 'crew', c.assessedMs, c.repairable === true ? '✅ ممكن صيانتها' + (c.materials ? ' — المواد: ' + c.materials : '') : c.repairable === false ? '❌ غير ممكن صيانتها' : ''],
+    ['📋', 'تقرير الكشف', 'crew', c.assessedMs, c.repairable === true ? '✅ ممكن صيانتها' + (c.materials ? ' — المواد: ' + c.materials : '') : c.repairable === false ? '❌ غير ممكن صيانتها' + (c.unrepairableReason ? ' — السبب: ' + c.unrepairableReason : '') : ''],
     ['📦', 'تجهيز المواد', 'manager', c.materialsReadyMs, ''],
     ['🔧', 'بدء المعالجة', 'crew', c.startedMs, ''],
     ['🔁', 'إعادة فتح الشكوى', 'citizen', c.reopenedMs, c.reopenReason || ''],
@@ -184,7 +184,7 @@ function priorityPicker(c) {
 
 function cardBody(c) {
   return [
-    c.imageB64 ? h('img', { src: 'data:image/jpeg;base64,' + c.imageB64 }) : '',
+    c.imageB64 && !(c.status === 'resolved' && c.afterImageB64) ? h('img', { src: 'data:image/jpeg;base64,' + c.imageB64 }) : '',
     c.voiceB64 ? voiceBox(c) : '',
     h('p', {}, c.text),
     (c.name || c.phone) ? h('p', { class: 'actor-line act-citizen' }, actorChip('citizen'), ' ' + [c.name, c.phone].filter(Boolean).join(' • ')) : '',
@@ -193,6 +193,7 @@ function cardBody(c) {
     (c.blockedReason && !c.crew && c.status !== 'resolved') ? h('p', { class: 'rep no' }, '🚫 تعذّر على الكادر ' + (c.blockedBy || '') + ': ' + c.blockedReason + ' — بانتظار إعادة الإسناد') : '',
     (c.returnNote && c.status === 'in_progress') ? h('p', { class: 'rep no' }, '↩️ أُرجعت للكادر: ' + c.returnNote) : '',
     (c.repairable === true && c.materials && c.status !== 'resolved' && c.status !== 'pending_review') ? materialsBox(c) : '',
+    (typeof matSuggestBox === 'function') ? matSuggestBox(c) : '',
     c.reopenCount ? h('p', { class: 'rep no' }, '🔁 أعاد المواطن فتحها ' + c.reopenCount + ' مرة' + (c.reopenReason ? ' — السبب: ' + c.reopenReason : '')) : '',
     c.confirmed ? h('p', { class: 'rep yes' }, '✔ أكّد المواطن أن المشكلة حُلّت') : '',
     c.category ? h('p', { class: 'small' }, '🗂 النوع الذي اختاره المواطن: ' + c.category + (c.aiDepartment ? ' (اقترح التحليل: ' + c.aiDepartment + ')' : '')) : '',
@@ -201,7 +202,11 @@ function cardBody(c) {
     c.dupCount ? h('p', { class: 'small' }, '🔁 تكررت هذه الشكوى ' + c.dupCount + ' مرة') : '',
     c.lat !== null ? h('button', { class: 'act', onclick: () => window.api.openMap(c.lat, c.lng) }, '📍 فتح الموقع على الخريطة') : '',
     c.crew ? h('p', { class: 'actor-line act-crew' }, actorChip('crew', 'الكادر المسؤول'), ' ' + crewLabel(c)) : '',
-    c.afterImageB64 ? h('div', {}, h('b', {}, 'صورة بعد الصيانة:'), h('img', { src: 'data:image/jpeg;base64,' + c.afterImageB64 })) : '',
+    c.afterImageB64 ? (c.status === 'resolved' && c.imageB64
+      ? h('div', { class: 'ba' },
+        h('figure', {}, h('figcaption', {}, 'قبل (من المواطن)'), h('img', { src: 'data:image/jpeg;base64,' + c.imageB64 })),
+        h('figure', {}, h('figcaption', {}, 'بعد الصيانة'), h('img', { src: 'data:image/jpeg;base64,' + c.afterImageB64 })))
+      : h('div', {}, h('b', {}, 'صورة بعد الصيانة:'), h('img', { src: 'data:image/jpeg;base64,' + c.afterImageB64 }))) : '',
     c.rating ? h('p', {}, 'تقييم المواطن: ' + '⭐'.repeat(c.rating)) : '',
     timeline(c),
     priorityPicker(c),
@@ -209,6 +214,7 @@ function cardBody(c) {
     (c.repairable === true || c.repairable === false) ? h('div', { class: c.repairable ? 'rep yes' : 'rep no' },
       h('b', {}, c.repairable ? '✅ تقرير الموظف: ممكن صيانتها' : '❌ تقرير الموظف: غير ممكن صيانتها'),
       c.branch ? h('div', {}, 'الفرع: ' + c.branch) : '',
+      (!c.repairable && c.unrepairableReason) ? h('div', {}, 'السبب: ' + c.unrepairableReason) : '',
       (c.repairable && c.materials) ? h('div', {}, 'المواد المطلوبة: ' + c.materials) : '') : '',
     c.reply ? h('p', { class: 'actor-line act-dept' }, actorChip('dept', 'رد الموظف'), ' ' + c.reply) : '',
     c.status === 'new' ? h('button', { class: 'act', onclick: () => window.api.analyze(c.id) }, 'تحليل وتوجيه الآن') : '',
@@ -253,7 +259,7 @@ function card(c) {
         c.repairable === false ? h('span', { class: 'chip bad' }, '❌ غير ممكن صيانتها') : '',
         (c.reopenCount || c.dupTitle) ? h('span', { class: 'chip warn' }, c.reopenCount ? '🔁 أُعيد فتحها ' + c.reopenCount : '🔁 مكررة') : '',
         c.voiceB64 ? h('span', { class: 'chip' }, '🎙️ صوت') : '',
-        c.rating ? h('span', { class: 'chip stars' }, stars(c.rating)) : ''),
+        c.rating ? h('span', { class: 'chip stars' }, rateStars(c.rating)) : ''),
       snippet ? h('div', { class: 'small cpl-snip' }, snippet) : '',
       h('div', { class: 'small' }, [c.createdMs ? '🕘 ' + fmtT(c.createdMs) : '', flow].filter(Boolean).join(' • '))),
     c.status === 'new' ? h('button', { class: 'act org-btn', onclick: (e) => { e.stopPropagation(); window.api.analyze(c.id); } }, 'تحليل وتوجيه') : '',
@@ -261,6 +267,20 @@ function card(c) {
   wrap.append(sum, body);
   if (open) { wrap.classList.add('open'); body.replaceChildren(...cardBody(c)); }
   return wrap;
+}
+
+// تغيير رمز دخول الحاسبة
+function passwordCard() {
+  const inp = (ph) => h('input', { type: 'password', class: 'sec', placeholder: ph });
+  const old = inp('الرمز الحالي'), pw = inp('الرمز الجديد'), pw2 = inp('تأكيد الرمز الجديد');
+  const msg = h('div', { class: 'small' });
+  return h('div', { class: 'card' }, h('h3', {}, '🔒 تغيير رمز المرور'), old, pw, pw2,
+    h('button', { class: 'act', onclick: async () => {
+      if (pw.value !== pw2.value) { msg.textContent = '❌ رمزا المرور غير متطابقين'; return; }
+      const r = await window.api.authChange(old.value, pw.value);
+      msg.textContent = r.ok ? '✅ تم تغيير الرمز' : '❌ ' + r.error;
+      if (r.ok) old.value = pw.value = pw2.value = '';
+    } }, 'تغيير'), msg);
 }
 
 function renderSettings() {
@@ -271,6 +291,7 @@ function renderSettings() {
   provider.value = settings.provider || 'claude';
   const ollamaUrl = h('input', { type: 'text', class: 'mask', value: settings.ollamaUrl || 'http://localhost:11434' });
   const ollamaModel = h('input', { type: 'text', class: 'mask', value: settings.ollamaModel || '' });
+  const embedModel = h('input', { type: 'text', class: 'mask', value: settings.embedModel || 'bge-m3' });
   const localImages = h('input', { type: 'checkbox', checked: !!settings.localImages });
   const sttUrl = h('input', { type: 'text', class: 'mask', value: settings.sttUrl || 'https://api.openai.com/v1/audio/transcriptions' });
   const sttKey = h('input', { type: 'password', class: 'sec', value: settings.sttKey || '' });
@@ -291,6 +312,7 @@ function renderSettings() {
       h('label', {}, 'اسم النموذج'), model,
       h('label', {}, 'عنوان المحرك المحلي'), ollamaUrl,
       h('label', {}, 'اسم النموذج المحلي'), ollamaModel,
+      h('label', {}, '💡 نموذج التشابه لاقتراح المواد (ثبّته بالأمر: ollama pull bge-m3)'), embedModel,
       h('label', {}, localImages, ' النموذج المحلي يدعم الصور (فعّلها فقط لنموذج يفهم الصور)'),
       h('button', { class: 'act', onclick: () => window.api.testOllama() }, 'فحص اتصال المحرك المحلي'),
       h('label', {}, '🎙️ تفريغ الرسائل الصوتية إلى نص ليحللها الذكاء الاصطناعي: عنوان الخدمة'), sttUrl,
@@ -310,7 +332,7 @@ function renderSettings() {
         class: 'act',
         onclick: async () => {
           settings = {
-            ...settings, provider: provider.value, rules: rules.value.trim(), ollamaUrl: ollamaUrl.value.trim(), ollamaModel: ollamaModel.value.trim(), localImages: localImages.checked,
+            ...settings, provider: provider.value, rules: rules.value.trim(), ollamaUrl: ollamaUrl.value.trim(), ollamaModel: ollamaModel.value.trim(), embedModel: embedModel.value.trim() || 'bge-m3', localImages: localImages.checked,
             sttUrl: sttUrl.value.trim(), sttKey: sttKey.value.trim(), sttModel: sttModel.value.trim(),
             apiKey: key.value.trim(), model: model.value.trim(), auto: auto.checked, autoCrew: autoCrew.checked, usePriority: usePriority.checked,
             departments: depts.value.split('\n').map((s) => s.trim()).filter(Boolean),
@@ -319,8 +341,32 @@ function renderSettings() {
           await window.api.connect();
         },
       }, 'حفظ وإعادة الاتصال')),
+    lateCard(),
     resetCard(),
   ];
+}
+
+// مهلة إنجاز العمل لكل أولوية (بالساعات)
+function lateCard() {
+  const st = h('span', { class: 'small' });
+  const inputs = Object.keys(LATE_H).map((k) => [k, h('input', { type: 'number', min: '1', step: '1', value: String(lateHours(k)) })]);
+  const save = async (lateH) => {
+    settings = { ...settings, lateHours: lateH };
+    await window.api.setSettings(settings);
+    inputs.forEach(([k, el]) => { el.value = String(lateHours(k)); });
+    st.textContent = '✅ حُفظت المهل';
+  };
+  return h('div', { class: 'card' },
+    h('h3', {}, '⏱ مهلة إنجاز العمل (بالساعات)'),
+    h('div', { class: 'bar' }, ...inputs.map(([k, el]) => field(PRI[k], el))),
+    h('p', { class: 'small' }, 'يُعدّ العمل متأخراً إذا تجاوز مهلة أولويته. التغيير يسري على كل الأعمال، ومنها المنجزة سابقاً.'),
+    h('button', { class: 'act', onclick: () => {
+      const vals = inputs.map(([k, el]) => [k, Number(el.value)]);
+      if (vals.some(([, v]) => !(v >= 1))) { st.textContent = '⚠️ أدخل عدد ساعات لا يقل عن 1 لكل أولوية'; return; }
+      save(Object.fromEntries(vals));
+    } }, 'حفظ المهل'),
+    h('button', { class: 'act', onclick: () => save({ ...LATE_H }) }, 'استعادة الافتراضي'),
+    st);
 }
 
 // تصفير البيانات: يحذف الشكاوى (وسجلاتها) فقط، والإعدادات تبقى كما هي
@@ -406,6 +452,7 @@ function crewStats() {
   return depts.map((dept) => {
     const names = new Set();
     staff.filter((s) => s.departments.includes(dept)).forEach((s) => (s.crews || []).forEach((k) => names.add(k)));
+    deptCrewNames(dept).forEach((k) => names.add(k)); // كوادر القائمة وإن لم تُسنَد إليها أعمال بعد
     const inDept = list.filter((c) => c.department === dept && c.status !== 'new');
     inDept.forEach((c) => { if (c.crew) names.add(c.crew); });
     const rows = [...names].map((k) => {
@@ -542,7 +589,7 @@ const CLS = {
   dup: { name: 'المكررة', f: (c) => c.dupTitle ? { k: 1, l: '🔁 شكاوى مكررة' } : c.dupCount ? { k: 0, l: '📌 شكاوى تكررت (الأصلية)' } : { k: 2, l: 'عادية' } },
 };
 let cls = { by: 'day', status: 'all', dept: 'all', from: '', to: '', q: '' };
-let doneF = { dept: 'all', from: '', to: '', q: '', img: false };
+let doneF = { by: 'day', dept: 'all', from: '', to: '', q: '', img: false };
 
 const allDepts = () => [...new Set([...(settings.departments || []), ...list.map((c) => c.department).filter(Boolean)])];
 const dateMs = (s, end) => (s ? new Date(s + (end ? 'T23:59:59' : 'T00:00:00')).getTime() : 0);
@@ -585,19 +632,23 @@ function renderClassify() {
     h('span', { class: 'chip warn' }, 'غير المنجزة: ' + items.filter((c) => c.status !== 'resolved').length))];
   if (!sorted.length) out.push(h('div', { class: 'empty' }, 'لا توجد شكاوى مطابقة'));
   sorted.forEach((g) => g.items.sort((a, b) => b.createdMs - a.createdMs));
-  // تقسيم الشكاوى (بترتيب المجموعات) إلى صفحات ثم إعادة تجميع كل صفحة
-  const flat = sorted.flatMap((g) => g.items.map((c) => ({ g, c })));
-  const pg = paginate('classify', flat, JSON.stringify(cls));
-  out.push(pg.bar());
-  const shownGroups = [];
+  out.push(...groupedCards('classify', sorted, JSON.stringify(cls), 'شكوى', (g) => ' (منجزة ' + g.items.filter((c) => c.status === 'resolved').length + ')'));
+  return out;
+}
+
+// تقسيم البطاقات (بترتيب المجموعات) إلى صفحات ثم إعادة تجميع كل صفحة في مجموعات قابلة للطي
+function groupedCards(key, groups, sig, unit, extra) {
+  const flat = groups.flatMap((g) => g.items.map((c) => ({ g, c })));
+  const pg = paginate(key, flat, sig);
+  const out = [pg.bar()];
+  const shown = [];
   pg.slice.forEach((x) => {
-    const last = shownGroups[shownGroups.length - 1];
-    if (last && last.g === x.g) last.items.push(x.c); else shownGroups.push({ g: x.g, items: [x.c] });
+    const last = shown[shown.length - 1];
+    if (last && last.g === x.g) last.items.push(x.c); else shown.push({ g: x.g, items: [x.c] });
   });
-  shownGroups.forEach((s, i) => {
-    const done = s.g.items.filter((c) => c.status === 'resolved').length;
+  shown.forEach((s, i) => {
     const d = h('details', { class: 'grp' },
-      h('summary', {}, s.g.l + ' — ' + s.g.items.length + ' شكوى (منجزة ' + done + ')' + (s.items.length < s.g.items.length ? ' • المعروض في هذه الصفحة ' + s.items.length : '')),
+      h('summary', {}, s.g.l + ' — ' + s.g.items.length + ' ' + unit + (extra ? extra(s.g) : '') + (s.items.length < s.g.items.length ? ' • المعروض في هذه الصفحة ' + s.items.length : '')),
       ...s.items.map(card));
     d.open = i < 3;
     out.push(d);
@@ -607,8 +658,12 @@ function renderClassify() {
 }
 
 // ---------------- الأعمال المنجزة (مع صور قبل وبعد) ----------------
+// في المنجزة تُصنَّف التواريخ حسب وقت الإنجاز لا وقت ورود الشكوى
+const DONE_BY_DATE = ['day', 'week', 'month', 'weekday', 'daypart'];
+const doneClsName = (k) => (k === 'day' ? 'يوم الإنجاز (التاريخ)' : DONE_BY_DATE.includes(k) ? CLS[k].name + ' (حسب الإنجاز)' : CLS[k].name);
 function renderDone() {
   const bar = h('div', { class: 'card bar' },
+    field('صنّف حسب', sel(Object.keys(CLS).filter((k) => k !== 'status').map((k) => [k, doneClsName(k)]), doneF.by, (v) => { doneF.by = v; render(); })),
     field('القسم', sel([['all', 'كل الأقسام'], ...allDepts().map((d) => [d, d])], doneF.dept, (v) => { doneF.dept = v; render(); })),
     field('أُنجزت من', h('input', { type: 'date', value: doneF.from, onchange: (e) => { doneF.from = e.target.value; render(); } })),
     field('إلى', h('input', { type: 'date', value: doneF.to, onchange: (e) => { doneF.to = e.target.value; render(); } })),
@@ -627,23 +682,16 @@ function renderDone() {
     h('span', { class: 'chip ok' }, 'الأعمال المنجزة: ' + items.length),
     h('span', { class: 'chip' }, 'مع صورة بعد الصيانة: ' + withImg))];
   if (!items.length) out.push(h('div', { class: 'empty' }, 'لا توجد أعمال منجزة مطابقة'));
-  const pg = paginate('done', items, JSON.stringify(doneF) + doneSort);
-  if (items.length) out.push(pg.bar());
-  pg.slice.forEach((c) => {
-    out.push(h('div', { class: 'card' },
-      h('h3', {}, '✅ ' + c.title),
-      h('small', {}, [c.department, c.crew ? 'الكادر: ' + crewLabel(c) : '', c.branch ? 'الفرع: ' + c.branch : '', sectorOf(c) ? 'القاطع: ' + sectorOf(c) : ''].filter(Boolean).join(' • ')),
-      h('p', { class: 'small' }, (c.resolvedMs ? 'أُنجزت: ' + fmtT(c.resolvedMs) + ' • مدة الإنجاز: ' + fmtD(c.resolvedMs - workStart(c)) : 'وقت الإنجاز غير مسجّل') + (c.rating ? ' • التقييم: ' + '⭐'.repeat(c.rating) : '') + (c.confirmed ? ' • ✔ أكّد المواطن' : ' • ⏳ لم يؤكد المواطن بعد') + (c.reopenCount ? ' • 🔁 أُعيد فتحها ' + c.reopenCount + ' مرة' : '')),
-      c.reply ? h('p', { class: 'reply' }, 'ملخص العمل: ' + c.reply) : '',
-      (c.materials && c.repairable) ? h('p', { class: 'small' }, 'المواد: ' + c.materials) : '',
-      c.voiceB64 ? voiceBox(c) : '',
-      (c.imageB64 || c.afterImageB64) ? h('div', { class: 'ba' },
-        c.imageB64 ? h('figure', {}, h('figcaption', {}, 'قبل (من المواطن)'), h('img', { src: 'data:image/jpeg;base64,' + c.imageB64 })) : '',
-        c.afterImageB64 ? h('figure', {}, h('figcaption', {}, 'بعد الصيانة'), h('img', { src: 'data:image/jpeg;base64,' + c.afterImageB64 })) : '') : '',
-      c.lat !== null ? h('button', { class: 'act', onclick: () => window.api.openMap(c.lat, c.lng) }, '📍 الموقع') : '',
-      logButton(c.id)));
+  const def = CLS[doneF.by];
+  const groups = new Map();
+  items.forEach((c) => {
+    const g = def.f(DONE_BY_DATE.includes(doneF.by) ? { ...c, createdMs: c.resolvedMs || c.createdMs } : c);
+    if (!groups.has(g.l)) groups.set(g.l, { k: g.k, l: g.l, items: [] });
+    groups.get(g.l).items.push(c); // الترتيب داخل المجموعة يتبع «الفرز»
   });
-  if (items.length) out.push(pg.bar());
+  const desc = def.desc && doneSort !== 'oldest';
+  const sorted = [...groups.values()].sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0) * (desc ? -1 : 1));
+  if (items.length) out.push(...groupedCards('done', sorted, JSON.stringify(doneF) + doneSort, 'عمل'));
   return out;
 }
 
@@ -658,6 +706,14 @@ function askConfirm(msg) {
     const ov = h('div', { style: 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999', onclick: (e) => { if (e.target === ov) done(false); } }, box);
     document.body.append(ov); no.focus();
   });
+}
+// تنبيه منع الحذف: يبقى ظاهراً حتى لو أُعيد رسم الصفحة
+function showBlocked(msg) {
+  const close = () => ov.remove();
+  const ok = h('button', { class: 'act', onclick: close }, 'حسناً');
+  const box = h('div', { class: 'card', style: 'max-width:420px;margin:0;white-space:pre-line;text-align:right' }, '⛔ ' + msg, h('div', { class: 'bar', style: 'margin-top:14px' }, ok));
+  const ov = h('div', { style: 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999', onclick: (e) => { if (e.target === ov) close(); } }, box);
+  document.body.append(ov); ok.focus();
 }
 let crewAdd = { department: '', names: '', count: '1', msg: '' };
 // صف حساب: الاسم + كلمة مرور جديدة + تعطيل/تفعيل + حذف
@@ -677,6 +733,7 @@ function accountRow(s, label) {
       h('button', { class: 'act', onclick: async () => {
         if (!(await askConfirm('حذف هذا الحساب نهائياً؟\n' + label + '\n(لا يحذف الشكاوى السابقة)'))) return;
         const r = await run(window.api.deleteStaff(s.id), 'تم الحذف');
+        if (r.blocked) { st.textContent = '❌ بذمته أعمال غير مصفّاة'; showBlocked(r.error); }
         if (r && r.ok) {
           // إزالة نتيجة الإنشاء القديمة المطابقة لهذا الحساب من قائمة «تم إنشاء ...»
           crewForm.results = (crewForm.results || []).filter((x) => x.email !== s.email);
@@ -944,7 +1001,8 @@ function crewManager() {
             e.preventDefault();
             if (!(await askConfirm('حذف «' + k + '» من كوادر ' + d + '؟ (لا يحذف حساب الكادر ولا شكاواه)'))) return;
             const r = await window.api.editCrews(d, [], [k]);
-            crewAdd.msg = r.ok ? '✅ تم الحذف' : '❌ ' + r.error; render();
+            crewAdd.msg = r.ok ? '✅ تم الحذف' : r.blocked ? '❌ لم يُحذف: بذمته أعمال غير مصفّاة' : '❌ ' + r.error; render();
+            if (r.blocked) showBlocked(r.error);
           } }, '✖')))) : '';
     }));
 }
@@ -1074,7 +1132,63 @@ function perfRows() {
 }
 
 // ---------------- أداء الكوادر: لوحة شرف وبطاقات مجسّمة بهيكل قسم ← كادر ----------------
-const pui = { open: {}, sel: null };
+const pui = { open: {}, sel: null, crew: null, job: null, q: '', status: 'all' };
+function perfGo(crew, job) {
+  if (crew !== pui.crew) { pui.q = ''; pui.status = 'all'; }
+  pui.crew = crew; pui.job = job;
+  render();
+  const t = document.getElementById('title');
+  if (t && t.scrollIntoView) t.scrollIntoView();
+}
+const crewJobs = (key) => list.filter((c) => c.department + '|' + c.crew === key && c.status !== 'new');
+
+// صفحة مشكلة واحدة بكل تفاصيلها (الصور والصوت والمسار والسجل)
+function perfJobView(c) {
+  return [
+    h('div', { class: 'card bar' },
+      h('button', { class: 'act', onclick: () => perfGo(pui.crew, null) }, '➡️ رجوع'),
+      h('h3', {}, c.title || '(بدون عنوان)')),
+    h('div', { class: 'card st-' + c.status },
+      h('div', { class: 'sum' },
+        h('span', { class: 'chip' }, STATUS[c.status] || c.status),
+        h('span', { class: 'chip' }, '🏢 ' + c.department),
+        h('span', { class: 'chip' }, 'أولوية ' + (PRI[c.priority] || '-'))),
+      ...cardBody(c)),
+  ];
+}
+
+// كل مشاكل الكادر (لكل الفترات) مع بحث؛ الضغط على المشكلة يفتح تفاصيلها
+function perfCrewView() {
+  const [dept, crew] = pui.crew.split('|');
+  const now = Date.now();
+  const jobs = crewJobs(pui.crew).sort((a, b) => b.createdMs - a.createdMs);
+  const box = h('div', { class: 'bjobs' });
+  const draw = () => {
+    const q = pui.q.trim().toLowerCase();
+    const shown = jobs.filter((c) =>
+      (pui.status === 'all' || (pui.status === 'done') === (c.status === 'resolved')) &&
+      (!q || [c.title, c.text, c.area, c.name, c.phone].filter(Boolean).join(' ').toLowerCase().includes(q)));
+    box.replaceChildren(...(shown.length ? shown.map((c) => {
+      const i = jobInfo(c, now);
+      const late = i.late || i.st === 'doneLate';
+      return h('button', { class: 'bsec', onclick: () => perfGo(pui.crew, c.id) },
+        h('span', {}, h('b', {}, c.title || '(بدون عنوان)'),
+          h('small', {}, [STATUS[c.status] || c.status, c.area, c.createdMs ? fmtT(c.createdMs) : '', late ? '🔴 تأخر ' + fmtD(i.over) : ''].filter(Boolean).join(' • '))),
+        h('strong', {}, '◂'));
+    }) : [h('div', { class: 'empty' }, 'لا توجد مشاكل مطابقة')]));
+  };
+  draw();
+  const status = sel([['all', 'كل الحالات'], ['open', 'غير المنجزة'], ['done', 'المنجزة']], pui.status, (v) => { pui.status = v; draw(); });
+  return [
+    h('div', { class: 'card bar' },
+      h('button', { class: 'act', onclick: () => perfGo(null, null) }, '➡️ رجوع'),
+      h('h3', {}, '🚧 ' + crewLabel({ crew, department: dept }) + ' — ' + dept + ' (' + jobs.length + ')')),
+    h('div', { class: 'card bar' },
+      field('ابحث عن مشكلة', h('input', { type: 'text', value: pui.q, placeholder: 'العنوان، المنطقة، اسم المواطن أو هاتفه', oninput: (e) => { pui.q = e.target.value; draw(); } })),
+      field('الحالة', status)),
+    box,
+  ];
+}
 const SVGNS = 'http://www.w3.org/2000/svg';
 const stars = (v) => '★'.repeat(Math.round(v)) + '☆'.repeat(5 - Math.round(v));
 
@@ -1104,7 +1218,7 @@ function podium(rows) {
   return h('div', { class: 'card' }, h('h3', {}, '🏆 لوحة الشرف'), h('div', { class: 'podium' }, ...order.map(([r, k]) => spot(r, k))));
 }
 
-function perfCard(r, rank, now) {
+function perfCard(r, now) {
   const key = r.dept + '|' + r.crew;
   const a = aggJobs(r.cs, now);
   const selOn = pui.sel === key;
@@ -1113,7 +1227,7 @@ function perfCard(r, rank, now) {
   const node = { key: 'p:' + key, level: 'crew', dept: r.dept, crew: r.crew, title: r.label, cs: r.cs, agg: a, children: [] };
   return h('div', { class: 'org-node lv-crew pf-node' },
     h('div', { class: 'pf-card tone-' + tone + (a.late.length ? ' has-late' : '') },
-      h('div', { class: 'pf-rank' }, r.assigned ? ((r.done && ['🥇', '🥈', '🥉'][rank - 1]) || '#' + rank) : '—'),
+      h('div', { class: 'pf-rank' }, r.assigned ? r.medal || '#' + r.rank : '—'),
       ring(r.rate === null ? 0 : r.rate, tone),
       h('div', { class: 'org-main' }, h('b', {}, '🚧 ' + r.label),
         h('div', { class: 'org-chips' },
@@ -1123,11 +1237,39 @@ function perfCard(r, rank, now) {
       h('div', { class: 'tiles' },
         tile(String(r.done), 'منجزة', 'ok'), tile(String(r.assigned), 'مُسندة'), tile(String(r.open), 'قيد العمل', r.open ? 'warn' : ''),
         tile(r.dur === null ? '-' : fmtD(r.dur), 'متوسط الإنجاز'), tile(r.resp === null ? '-' : fmtD(r.resp), 'متوسط الاستجابة')),
-      h('button', { class: 'act org-btn' + (selOn ? ' on' : ''), onclick: () => { pui.sel = selOn ? null : key; render(); } }, selOn ? 'إخفاء التفاصيل' : 'التفاصيل')),
+      h('button', { class: 'act org-btn' + (selOn ? ' on' : ''), onclick: () => { pui.sel = selOn ? null : key; render(); } }, selOn ? 'إخفاء التفاصيل' : 'التفاصيل'),
+      h('button', { class: 'act org-btn', onclick: () => perfGo(key, null) }, '🔍 مشاكل الكادر (' + crewJobs(key).length + ')')),
     selOn ? orgDetail(node, now) : '');
 }
 
+// الاتجاه الأفضل لكل معيار: -1 الأكبر أولاً، 1 الأصغر أولاً (المُسندة وقيد العمل ليستا مقياس جودة)
+const PERF_BEST = { done: -1, rate: -1, rating: -1, dur: 1, resp: 1, reopened: 1 };
+
+// يرتّب الكوادر ويعطي الترتيب والميداليات: من لم يستلم عملاً في الفترة يأتي أخيراً،
+// والمتساوون يأخذون الرقم نفسه، والميدالية فقط عندما يكون الأفضل أولاً
+function rankPerf(rows, key, dir) {
+  const none = (v) => v === null || v === undefined;
+  const cmp = (a, b) => {
+    if (!a.assigned !== !b.assigned) return a.assigned ? -1 : 1;
+    const x = a[key], y = b[key];
+    if (none(x) || none(y)) return none(x) - none(y);
+    return (x - y) * dir || (b.done - a.done);
+  };
+  rows.sort(cmp);
+  rows.forEach((r, i) => {
+    r.rank = i && !cmp(rows[i - 1], r) ? rows[i - 1].rank : i + 1;
+    r.medal = PERF_BEST[key] === dir && r.done > 0 && !none(r[key]) && r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : '';
+  });
+  return rows;
+}
+
 function renderPerf() {
+  if (pui.job) {
+    const c = list.find((x) => x.id === pui.job);
+    if (c) return perfJobView(c);
+    pui.job = null;
+  }
+  if (pui.crew) return perfCrewView();
   const now = Date.now();
   const bar = h('div', { class: 'card bar' },
     field('الفترة', sel(Object.entries(PERIODS), perf.from || perf.to ? '' : perf.period, (v) => { perf.period = v; perf.from = ''; perf.to = ''; render(); })),
@@ -1137,14 +1279,7 @@ function renderPerf() {
   const rows = perfRows();
   if (!rows.length) return [bar, h('div', { class: 'empty' }, 'لا توجد كوادر معرّفة بعد')];
 
-  const key = perf.sort;
-  rows.sort((a, b) => {
-    const x = a[key], y = b[key];
-    if (x === null || x === undefined) return (y === null || y === undefined) ? 0 : 1;
-    if (y === null || y === undefined) return -1;
-    return (x - y) * perf.dir || (b.done - a.done);
-  });
-  rows.forEach((r, i) => { r.rank = i + 1; });
+  rankPerf(rows, perf.sort, perf.dir);
 
   const pick = (arr, f, best) => arr.filter((r) => r[f] !== null && r[f] !== undefined && (f !== 'done' || r.done > 0))
     .sort((a, b) => (best === 'max' ? b[f] - a[f] : a[f] - b[f]))[0];
@@ -1165,7 +1300,7 @@ function renderPerf() {
   const COLS = [['done', 'منجزة'], ['assigned', 'مُسندة'], ['open', 'قيد العمل'], ['rate', 'نسبة الإنجاز'], ['dur', 'متوسط الإنجاز'], ['resp', 'الاستجابة'], ['rating', 'التقييم'], ['reopened', 'أُعيد فتحها']];
   const sorter = h('div', { class: 'card' }, h('b', {}, 'ترتيب الكوادر حسب: '),
     h('div', { class: 'pills' }, ...COLS.map(([k, l]) => h('button', { class: 'pill' + (perf.sort === k ? ' on' : ''), onclick: () => {
-      if (perf.sort === k) perf.dir = -perf.dir; else { perf.sort = k; perf.dir = (k === 'dur' || k === 'resp') ? 1 : -1; } render();
+      if (perf.sort === k) perf.dir = -perf.dir; else { perf.sort = k; perf.dir = PERF_BEST[k] || -1; } render();
     } }, l + (perf.sort === k ? (perf.dir === -1 ? ' ▼' : ' ▲') : '')))),
     h('p', { class: 'small' }, 'الأعمال المحسوبة هي المُسندة للكادر خلال الفترة. زمن الاستجابة = من الإسناد حتى وصول الكادر للموقع. الحلقة = نسبة الإنجاز.'));
 
@@ -1183,7 +1318,7 @@ function renderPerf() {
         h('div', { class: 'org-main' }, h('b', {}, '🏢 ' + dept), h('small', {}, rs.length + ' كادر')),
         h('div', { class: 'org-chips' }, h('span', { class: 'chip' }, '📋 ' + dd.a), h('span', { class: 'chip ok' }, '✅ ' + dd.d), h('span', { class: 'chip warn' }, '🔧 ' + (dd.a - dd.d))),
         prog, h('span', { class: 'small' }, pct + '%')),
-      isOpen ? h('div', { class: 'org-kids' }, ...rs.map((r) => perfCard(r, r.rank, now))) : '');
+      isOpen ? h('div', { class: 'org-kids' }, ...rs.map((r) => perfCard(r, now))) : '');
   });
   return [bar, kp, podium(rows), hl, sorter, h('div', { class: 'org-tree' }, ...tree)];
 }
@@ -1212,6 +1347,7 @@ function renderBusy() {
   blocks.forEach((b) => {
     out.push(h('div', { class: 'card' },
       h('h3', {}, b.dept),
+      b.busy.length ? h('div', { class: 'sum' }, h('b', {}, 'مشغولة: '), ...b.busy.map((k) => h('span', { class: 'chip warn' }, '🔴 ' + k.crew + ' (' + k.jobs.length + ')'))) : '',
       b.free.length ? h('div', { class: 'sum' }, h('b', {}, 'متاحة: '), ...b.free.map((f) => h('span', { class: 'chip ok' }, '🟢 ' + f.crew))) : '',
       !b.busy.length ? h('p', { class: 'small' }, 'لا توجد كوادر مشغولة في هذا القسم') : ''));
     b.busy.forEach((k) => {
@@ -1233,7 +1369,9 @@ function renderBusy() {
 // ---------------- تقارير الفروع: هيكل شجري مجسّم (قسم ← فرع ← كادر) ----------------
 // مهلة الإنجاز بالساعات حسب الأولوية: ما زاد عنها يُعدّ تأخراً (تُحسب من استلام الكادر)
 const LATE_H = { urgent: 12, high: 24, medium: 48, low: 72 };
-const lateLimit = (c) => (LATE_H[c.priority] || 48) * 3600000;
+// المهل قابلة للتعديل من الإعدادات؛ القيم أعلاه هي الافتراضية
+const lateHours = (p) => Number((settings.lateHours || {})[p]) || LATE_H[p] || LATE_H.medium;
+const lateLimit = (c) => lateHours(PRI[c.priority] ? c.priority : 'medium') * 3600000;
 const rpt = { open: {}, tabs: {}, sel: null, lateOnly: false };
 const crewTitle = (c) => (c.crew ? crewLabel(c) : 'غير مُسند لكادر');
 
@@ -1327,6 +1465,7 @@ function jobRow({ c, i }) {
     c.returnNote && !isDone ? h('div', { class: 'small' }, '↩️ أُرجع للكادر: ' + c.returnNote) : '',
     c.reopenCount ? h('div', { class: 'small' }, '🔁 أعاد المواطن فتحها ' + c.reopenCount + ' مرة' + (c.reopenReason ? ': ' + c.reopenReason : '')) : '',
     isDone && c.rating > 0 ? h('div', { class: 'small' }, '⭐ تقييم المواطن: ' + c.rating) : '',
+    tab === 'perf' ? h('button', { class: 'act org-btn', onclick: () => perfGo(c.department + '|' + c.crew, c.id) }, '📄 تفاصيل المشكلة') : '',
     c.lat !== null && c.lat !== undefined ? h('button', { class: 'act org-btn', onclick: () => window.api.openMap(c.lat, c.lng) }, '📍 الموقع على الخريطة') : '');
 }
 
@@ -1588,10 +1727,106 @@ function kpDashboard(tree) {
 }
 
 
+// ---------------- أعمدة تقارير الفروع: العمود ← القطاعات ← الأعمال ----------------
+// كل عمل يقع في عمود واحد فقط (المتأخر المفتوح يُحسب «متأخرة» لا «قيد العمل» ولا «بالانتظار»)
+const BCOLS = [
+  { k: 'done', ico: '✅', label: 'الأعمال المنجزة', test: (i) => i.st === 'done' },
+  { k: 'doneLate', ico: '⚠️', label: 'الأعمال المنجزة بعد المهلة', test: (i) => i.st === 'doneLate' },
+  { k: 'working', ico: '🔧', label: 'الأعمال قيد العمل', test: (i) => !i.late && i.st === 'working' },
+  { k: 'waiting', ico: '⏳', label: 'الأعمال بالانتظار', test: (i) => !i.late && ['unassigned', 'review', 'blocked'].includes(i.st) },
+  { k: 'late', ico: '🔴', label: 'الأعمال المتأخرة', test: (i) => i.late },
+];
+const BSORTS = {
+  newest: ['التاريخ: الأحدث', (a, b) => b.d - a.d],
+  oldest: ['التاريخ: الأقدم', (a, b) => a.d - b.d],
+  crew: ['الكادر', (a, b) => crewTitle(a.c).localeCompare(crewTitle(b.c), 'ar') || b.d - a.d],
+  area: ['المنطقة', (a, b) => (a.c.area || 'ي').localeCompare(b.c.area || 'ي', 'ar') || b.d - a.d],
+};
+const drill = { col: null, sec: null, crew: '', area: '', from: '', to: '', sort: 'newest' };
+const resetDrillFilters = () => Object.assign(drill, { crew: '', area: '', from: '', to: '', sort: 'newest' });
+const secKey = (dept, name) => dept + '\u0001' + name;
+
+function drillGo(col, sec) {
+  drill.col = col; drill.sec = sec;
+  resetDrillFilters();
+  render();
+  const t = document.getElementById('title');
+  if (t && t.scrollIntoView) t.scrollIntoView();
+}
+
+// أعمال العمود المحدد، مع قاطع كل عمل وتاريخه (الإنجاز للمنجزة، والوصول لغيرها)
+function drillJobs(col, now) {
+  const isDone = col.k === 'done' || col.k === 'doneLate';
+  return list.filter((c) => c.department && c.status !== 'new')
+    .map((c) => ({ c, i: jobInfo(c, now) }))
+    .filter((x) => col.test(x.i))
+    .map((x) => ({ ...x, key: secKey(x.c.department, sectorOf(x.c)), d: (isDone ? x.c.resolvedMs : x.c.createdMs) || 0 }));
+}
+
+function columnsBar(now) {
+  return h('div', { class: 'card' },
+    h('h3', {}, '📊 حالة الأعمال'),
+    h('div', { class: 'bcols' }, ...BCOLS.map((col) => h('button', { class: 'bcol bc-' + col.k, onclick: () => drillGo(col.k, null) },
+      h('span', {}, col.ico), h('b', {}, String(drillJobs(col, now).length)), h('small', {}, col.label)))),
+    h('p', { class: 'small' }, 'اضغط على أي عمود لعرض القطاعات وعدد الأعمال في كل قطاع.'));
+}
+
+function renderDrill(now) {
+  const col = BCOLS.find((x) => x.k === drill.col);
+  const jobs = drillJobs(col, now);
+  const secName = drill.sec === null ? '' : sectorLabel(drill.sec.split('\u0001')[1]) + ' — ' + drill.sec.split('\u0001')[0];
+  const head = h('div', { class: 'card bar' },
+    h('button', { class: 'act', onclick: () => drillGo(drill.sec === null ? null : drill.col, null) }, '➡️ رجوع'),
+    h('h3', {}, col.ico + ' ' + col.label + (secName ? ' • ' + secName : '')));
+
+  if (drill.sec === null) {
+    const keys = new Set((settings.sectors || []).map((x) => secKey(x.dept, x.name)));
+    jobs.forEach((x) => keys.add(x.key));
+    const rows = [...keys].map((key) => ({ key, n: jobs.filter((x) => x.key === key).length })).sort((a, b) => b.n - a.n);
+    if (!rows.length) return [head, h('div', { class: 'empty' }, 'لا توجد قطاعات أو أعمال في هذا العمود')];
+    return [head, h('div', { class: 'bsecs' }, ...rows.map((r) => {
+      const [dept, name] = r.key.split('\u0001');
+      return h('button', { class: 'bsec', disabled: !r.n, onclick: () => drillGo(drill.col, r.key) },
+        h('span', {}, h('b', {}, sectorLabel(name)), h('small', {}, '🏢 ' + dept)), h('strong', {}, String(r.n)));
+    }))];
+  }
+
+  const mine = jobs.filter((x) => x.key === drill.sec);
+  const uniq = (f) => [...new Set(mine.map(f))].sort((a, b) => a.localeCompare(b, 'ar'));
+  const areaOf = (x) => x.c.area || 'بدون منطقة';
+  const crews = uniq((x) => crewTitle(x.c)), areas = uniq(areaOf);
+  // إن تغيّرت البيانات واختفى الخيار المحدد نعود إلى «الكل»
+  if (!crews.includes(drill.crew)) drill.crew = '';
+  if (!areas.includes(drill.area)) drill.area = '';
+  const f = dateMs(drill.from), t = dateMs(drill.to, true);
+  const shown = mine.filter((x) =>
+    (!drill.crew || crewTitle(x.c) === drill.crew) &&
+    (!drill.area || areaOf(x) === drill.area) &&
+    (!f || x.d >= f) && (!t || (x.d && x.d <= t))).sort(BSORTS[drill.sort][1]);
+  const set = (k) => (v) => { drill[k] = v; render(); };
+  const date = (k) => h('input', { type: 'date', value: drill[k], onchange: (e) => set(k)(e.target.value) });
+  const dateName = col.k === 'done' || col.k === 'doneLate' ? 'الإنجاز' : 'الوصول';
+  const filters = h('div', { class: 'card bar' },
+    field('الكادر', sel([['', 'كل الكوادر'], ...crews.map((x) => [x, x])], drill.crew, set('crew'))),
+    field('المنطقة', sel([['', 'كل المناطق'], ...areas.map((x) => [x, x])], drill.area, set('area'))),
+    field('من تاريخ ' + dateName, date('from')),
+    field('إلى تاريخ', date('to')),
+    field('الترتيب', sel(Object.entries(BSORTS).map(([k, x]) => [k, x[0]]), drill.sort, set('sort'))),
+    h('button', { class: 'act org-btn', onclick: () => { resetDrillFilters(); render(); } }, 'مسح الفرز'),
+    h('span', { class: 'chip' }, 'المعروض: ' + shown.length + ' من ' + mine.length));
+  const body = shown.length
+    ? h('div', { class: 'card' }, ...shown.map((x) => h('div', {}, jobRow(x),
+      x.c.area ? h('div', { class: 'small' }, '📍 المنطقة: ' + x.c.area) : '')))
+    : h('div', { class: 'empty' }, 'لا توجد أعمال مطابقة');
+  return [head, filters, body];
+}
+
 function renderReport() {
   const now = Date.now();
+  if (drill.col) return renderDrill(now);
   let tree = buildOrg(now);
   if (!tree.length) return [h('div', { class: 'empty' }, 'لا توجد بيانات بعد')];
+  const columns = columnsBar(now);
   const whole = aggJobs(tree.flatMap((d) => d.cs), now);
   if (rpt.lateOnly) {
     const prune = (n) => { n.children = n.children.filter((k) => k.agg.late.length); n.children.forEach(prune); };
@@ -1602,7 +1837,7 @@ function renderReport() {
     h('button', { class: 'act', onclick: () => { tree.forEach((d) => orgWalk(d, (n) => { rpt.open[n.key] = true; })); render(); } }, '📂 فتح الكل'),
     h('button', { class: 'act', onclick: () => { tree.forEach((d) => orgWalk(d, (n) => { rpt.open[n.key] = false; })); rpt.sel = null; render(); } }, '📁 طي الكل'),
     h('button', { class: 'act' + (rpt.lateOnly ? ' on' : ''), onclick: () => { rpt.lateOnly = !rpt.lateOnly; render(); } }, rpt.lateOnly ? '👁 عرض الكل' : '⏰ المتأخرون فقط'),
-    h('span', { class: 'small' }, 'مهلة الإنجاز: عاجلة ' + LATE_H.urgent + ' ساعة • عالية ' + LATE_H.high + ' • متوسطة ' + LATE_H.medium + ' • منخفضة ' + LATE_H.low + ' (من استلام الكادر)'));
+    h('span', { class: 'small' }, 'مهلة الإنجاز: عاجلة ' + lateHours('urgent') + ' ساعة • عالية ' + lateHours('high') + ' • متوسطة ' + lateHours('medium') + ' • منخفضة ' + lateHours('low') + ' (من استلام الكادر)'));
   const sum = h('div', { class: 'card' },
     h('h3', {}, '🧬 الهيكل العام: قسم ← فرع ← كادر'),
     h('div', { class: 'sum' },
@@ -1613,8 +1848,8 @@ function renderReport() {
       h('span', { class: 'chip' }, '📌 غير مُسندة: ' + whole.unassigned.length)),
     h('p', { class: 'small' }, 'اضغط ◂ لفتح الفروع والكوادر، و«التفاصيل» لمعرفة من أنجز ومن تأخر والأفكار المقترحة.'));
   const kpi = kpDashboard(buildOrg(now));
-  if (!tree.length) return [tools, sum, kpi, h('div', { class: 'empty' }, '🎉 لا توجد أعمال متأخرة')];
-  return [tools, sum, kpi, h('div', { class: 'org-tree' }, ...tree.map((d) => orgNode(d, now)))];
+  if (!tree.length) return [columns, tools, sum, kpi, h('div', { class: 'empty' }, '🎉 لا توجد أعمال متأخرة')];
+  return [columns, tools, sum, kpi, h('div', { class: 'org-tree' }, ...tree.map((d) => orgNode(d, now)))];
 }
 
 let draft = { title: '', text: '', name: '', phone: '', department: '', priority: 'medium', imageB64: '' };
@@ -1657,6 +1892,217 @@ function renderManual() {
     } }, 'حفظ الشكوى')))];
 }
 
+// ---------------- تقرير الأعمال غير المسندة (موجّهة لقسم ولم تُسند لكادر) ----------------
+const una = { dept: '', sec: '', area: '', pri: '', from: '', to: '', sort: 'longest', msg: '' };
+const UNA_SORTS = {
+  longest: ['الأقدم انتظاراً', (a, b) => b.i.age - a.i.age],
+  newest: ['الأحدث', (a, b) => a.i.age - b.i.age],
+  priority: ['الأولوية', (a, b) => (PRI_RANK[a.c.priority] ?? 2) - (PRI_RANK[b.c.priority] ?? 2) || b.i.age - a.i.age],
+};
+const isUnassigned = (c) => !!c.department && !c.crew && ['routed', 'in_progress'].includes(c.status);
+const unaArea = (x) => x.c.area || 'بدون منطقة';
+
+function renderUnassigned() {
+  const now = Date.now();
+  const all = list.filter(isUnassigned).map((c) => ({ c, i: jobInfo(c, now), sec: sectorOf(c) || 'بدون قاطع' }));
+  const uniq = (f) => [...new Set(all.map(f))].sort((a, b) => a.localeCompare(b, 'ar'));
+  const pick = (key, label, none, values, text = (x) => x) => {
+    if (!values.includes(una[key])) una[key] = '';
+    return field(label, sel([['', none], ...values.map((x) => [x, text(x)])], una[key], (v) => { una[key] = v; una.msg = ''; render(); }));
+  };
+  const date = (key) => h('input', { type: 'date', value: una[key], onchange: (e) => { una[key] = e.target.value; una.msg = ''; render(); } });
+  const filters = [
+    pick('dept', 'القسم', 'كل الأقسام', uniq((x) => x.c.department)),
+    pick('sec', 'القاطع', 'كل القواطع', uniq((x) => x.sec)),
+    pick('area', 'المنطقة', 'كل المناطق', uniq(unaArea)),
+    pick('pri', 'الأولوية', 'كل الأولويات', Object.keys(PRI).filter((k) => all.some((x) => x.c.priority === k)), (k) => PRI[k]),
+  ];
+  const f = dateMs(una.from), t = dateMs(una.to, true);
+  const shown = all.filter((x) =>
+    (!una.dept || x.c.department === una.dept) &&
+    (!una.sec || x.sec === una.sec) &&
+    (!una.area || unaArea(x) === una.area) &&
+    (!una.pri || x.c.priority === una.pri) &&
+    (!f || x.c.createdMs >= f) && (!t || x.c.createdMs <= t)).sort(UNA_SORTS[una.sort][1]);
+
+  const bar = h('div', { class: 'card bar' }, ...filters,
+    field('من تاريخ الوصول', date('from')), field('إلى تاريخ', date('to')),
+    field('الترتيب', sel(Object.entries(UNA_SORTS).map(([k, x]) => [k, x[0]]), una.sort, (v) => { una.sort = v; render(); })),
+    h('button', { class: 'act org-btn', onclick: () => { Object.assign(una, { dept: '', sec: '', area: '', pri: '', from: '', to: '', msg: '' }); render(); } }, 'مسح الفرز'),
+    h('button', { class: 'act org-btn', disabled: !shown.length, onclick: async () => {
+      const rows = [['العنوان', 'القسم', 'القاطع', 'المنطقة', 'الأولوية', 'تاريخ الوصول', 'مدة الانتظار', 'التأخير', 'سبب تعذّر العمل'],
+        ...shown.map(({ c, i, sec }) => [c.title, c.department, sec, c.area || '', PRI[c.priority] || '', c.createdMs ? fmtT(c.createdMs) : '', fmtD(i.age), i.late ? fmtD(i.over) : '', c.blockedReason || ''])];
+      const r = await window.api.saveCsv('unassigned', rows);
+      una.msg = r.ok ? '✅ تم التصدير' : (r.canceled ? '' : r.error); render();
+    } }, '⬇️ تصدير Excel/CSV'),
+    una.msg ? h('span', { class: 'small' }, una.msg) : '');
+
+  const late = shown.filter((x) => x.i.late).length;
+  const bySec = new Map();
+  shown.forEach((x) => { const k = x.sec + ' — ' + x.c.department; bySec.set(k, (bySec.get(k) || 0) + 1); });
+  const sum = h('div', { class: 'card' },
+    h('h3', {}, '📌 الأعمال غير المسندة'),
+    h('div', { class: 'sum' },
+      h('span', { class: 'chip warn' }, 'العدد: ' + shown.length),
+      h('span', { class: 'chip' + (late ? ' bad' : '') }, '🔴 متأخرة: ' + late),
+      ...[...bySec].sort((a, b) => b[1] - a[1]).map(([k, n]) => h('span', { class: 'chip' }, k + ': ' + n))));
+  if (!shown.length) return [sum, bar, h('div', { class: 'empty' }, all.length ? 'لا توجد أعمال مطابقة' : '🎉 لا توجد أعمال غير مسندة')];
+  const table = h('div', { class: 'card', }, h('table', {},
+    h('tr', {}, ...['العمل', 'القسم / القاطع', 'المنطقة', 'الأولوية', 'وصلت', 'الانتظار'].map((x) => h('th', {}, x))),
+    ...shown.map(({ c, i, sec }) => h('tr', {},
+      h('td', {}, c.title, c.blockedReason ? h('div', { class: 'small' }, '🚫 تعذّر: ' + c.blockedReason) : ''),
+      h('td', {}, c.department, h('div', { class: 'small' }, sec)),
+      h('td', {}, c.area || '-'),
+      h('td', {}, PRI[c.priority] || '-'),
+      h('td', {}, c.createdMs ? fmtT(c.createdMs) : '-'),
+      h('td', { class: i.late ? 'warn' : '' }, fmtD(i.age) + (i.late ? ' 🔴' : ''))))));
+  return [sum, bar, table];
+}
+
+// ---------------- تقرير تقييمات المواطنين: الأقسام والقطاعات والكوادر ----------------
+const rate = { by: 'dept', open: null, dept: '', from: '', to: '', msg: '' };
+const RATE_BY = {
+  dept: ['🏢 الأقسام', (c) => c.department],
+  sector: ['🗺 القطاعات', (c) => (sectorOf(c) || 'بدون قاطع') + ' — ' + c.department],
+  crew: ['🚧 الكوادر', (c) => (c.crew ? crewLabel(c) : 'بدون كادر') + ' — ' + c.department],
+};
+const rateDate = (c) => c.resolvedMs || c.createdMs || 0;
+const rateStars = (n) => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
+
+function rateRows(items) {
+  const m = new Map();
+  items.forEach((c) => { const k = RATE_BY[rate.by][1](c); if (!m.has(k)) m.set(k, []); m.get(k).push(c); });
+  return [...m].map(([name, cs]) => ({
+    name, cs, n: cs.length, avg: mean(cs.map((c) => c.rating)),
+    good: cs.filter((c) => c.rating >= 4).length, mid: cs.filter((c) => c.rating === 3).length, low: cs.filter((c) => c.rating <= 2).length,
+  })).sort((a, b) => b.avg - a.avg || b.n - a.n);
+}
+
+function renderRatings() {
+  const f = dateMs(rate.from), t = dateMs(rate.to, true);
+  const rated = list.filter((c) => c.rating > 0 && c.department);
+  const depts = [...new Set(rated.map((c) => c.department))];
+  if (!depts.includes(rate.dept)) rate.dept = '';
+  const items = rated.filter((c) => (!rate.dept || c.department === rate.dept) && (!f || rateDate(c) >= f) && (!t || rateDate(c) <= t));
+  const rows = rateRows(items);
+  const date = (k) => h('input', { type: 'date', value: rate[k], onchange: (e) => { rate[k] = e.target.value; rate.msg = ''; render(); } });
+  const bar = h('div', { class: 'card bar' },
+    field('القسم', sel([['', 'كل الأقسام'], ...depts.map((d) => [d, d])], rate.dept, (v) => { rate.dept = v; rate.open = null; rate.msg = ''; render(); })),
+    field('من تاريخ الإنجاز', date('from')), field('إلى تاريخ', date('to')),
+    h('button', { class: 'act org-btn', onclick: () => { Object.assign(rate, { dept: '', from: '', to: '', open: null, msg: '' }); render(); } }, 'مسح الفرز'));
+
+  // تفاصيل جهة واحدة: تقييماتها من الأدنى إلى الأعلى
+  const row = rows.find((r) => r.name === rate.open);
+  if (row) {
+    return [h('div', { class: 'card bar' },
+      h('button', { class: 'act', onclick: () => { rate.open = null; pui.crew = null; pui.job = null; unrep.open = null; render(); if (tab === 'unrep') loadUnrep(); } }, '➡️ رجوع'),
+      h('h3', {}, row.name + ' • ' + row.avg.toFixed(1) + ' من 5 (' + row.n + ' تقييم)')), bar,
+    h('div', { class: 'card' }, h('table', {},
+      h('tr', {}, ...['العمل', 'الكادر', 'المنطقة', 'تاريخ الإنجاز', 'التقييم'].map((x) => h('th', {}, x))),
+      ...row.cs.slice().sort((a, b) => a.rating - b.rating || rateDate(b) - rateDate(a)).map((c) => h('tr', {},
+        h('td', {}, c.title), h('td', {}, c.crew ? crewLabel(c) : '-'), h('td', {}, c.area || '-'),
+        h('td', {}, c.resolvedMs ? fmtT(c.resolvedMs) : '-'),
+        h('td', { class: c.rating <= 2 ? 'warn' : '' }, rateStars(c.rating)))))) ];
+  }
+  rate.open = null;
+
+  const sum = h('div', { class: 'card' },
+    h('h3', {}, '⭐ تقييمات المواطنين'),
+    h('div', { class: 'pills' }, ...Object.entries(RATE_BY).map(([k, [label]]) => h('button', { class: 'pill' + (rate.by === k ? ' on' : ''), onclick: () => { rate.by = k; rate.msg = ''; render(); } }, label))),
+    h('div', { class: 'sum' },
+      h('span', { class: 'chip' }, 'عدد التقييمات: ' + items.length),
+      items.length ? h('span', { class: 'chip ok' }, 'المعدل العام: ' + mean(items.map((c) => c.rating)).toFixed(1) + ' من 5') : '',
+      h('span', { class: 'chip warn' }, 'تقييمات ضعيفة (1-2): ' + items.filter((c) => c.rating <= 2).length)),
+    h('p', { class: 'small' }, 'اضغط «التفاصيل» لعرض الأعمال المقيَّمة. المعدل المبني على تقييمات قليلة لا يُعتمد عليه وحده.'),
+    h('button', { class: 'act', disabled: !rows.length, onclick: async () => {
+      const r = await window.api.saveCsv('ratings', [['الجهة', 'المعدل', 'عدد التقييمات', 'جيدة (4-5)', 'متوسطة (3)', 'ضعيفة (1-2)'],
+        ...rows.map((x) => [x.name, x.avg.toFixed(1), x.n, x.good, x.mid, x.low])]);
+      rate.msg = r.ok ? '✅ تم التصدير' : (r.canceled ? '' : r.error); render();
+    } }, '⬇️ تصدير Excel/CSV'),
+    rate.msg ? h('span', { class: 'small' }, rate.msg) : '');
+  if (!rows.length) return [sum, bar, h('div', { class: 'empty' }, 'لا توجد تقييمات مطابقة')];
+  return [sum, bar, h('div', { class: 'card' }, h('table', {},
+    h('tr', {}, ...['الترتيب', 'الجهة', 'المعدل', 'التقييمات', '4-5', '3', '1-2', ''].map((x) => h('th', {}, x))),
+    ...rows.map((r, i) => h('tr', {},
+      h('td', {}, String(i + 1)), h('td', {}, r.name),
+      h('td', { class: r.avg < 3 ? 'warn' : '' }, rateStars(r.avg) + ' ' + r.avg.toFixed(1)),
+      h('td', {}, String(r.n)), h('td', {}, String(r.good)), h('td', {}, String(r.mid)), h('td', {}, String(r.low)),
+      h('td', {}, h('button', { class: 'act org-btn', onclick: () => { rate.open = r.name; render(); } }, 'التفاصيل'))))))];
+}
+
+// ---------------- تقرير غير القابلة للصيانة ----------------
+const unrep = { saved: [], open: null, dept: '', kind: '', state: '', from: '', to: '', msg: '' };
+const UNREP_KIND = { assess: '❌ غير ممكن صيانتها', blocked: '🚫 تعذّر العمل' };
+const loadUnrep = async () => { unrep.saved = await window.api.unrepList(); if (tab === 'unrep') render(); };
+
+function unrepState(r, c) {
+  if (!c) return 'محذوفة (محفوظة في السجل)';
+  if (c.status === 'resolved') return 'أُنجزت لاحقاً';
+  if (r.kind === 'assess') return c.repairable === false ? 'بانتظار قرار الإدارة' : 'أُعيد تقييمها';
+  return c.crew ? 'أُعيد إسنادها' : 'بانتظار إعادة الإسناد';
+}
+
+// السجل المحفوظ على الحاسوب مدموجاً مع الحالة الحالية (الحالية أحدث)
+function unrepRows() {
+  const m = new Map();
+  const put = (r) => m.set(r.id + '|' + r.kind + '|' + r.crew, r);
+  unrep.saved.forEach(put);
+  list.forEach((c) => {
+    const base = { id: c.id, title: c.title, department: c.department, area: c.area || '' };
+    if (c.repairable === false) put({ ...base, kind: 'assess', crew: c.crew || '', reason: c.unrepairableReason || '', event_ms: c.assessedMs || 0 });
+    if (c.blockedReason) put({ ...base, kind: 'blocked', crew: c.blockedBy || '', reason: c.blockedReason, event_ms: c.blockedMs || 0 });
+  });
+  const byId = new Map(list.map((c) => [c.id, c]));
+  return [...m.values()].map((r) => ({ ...r, c: byId.get(r.id), state: unrepState(r, byId.get(r.id)) })).sort((a, b) => b.event_ms - a.event_ms);
+}
+
+function renderUnrep() {
+  const cur = unrep.open && list.find((c) => c.id === unrep.open);
+  if (cur) {
+    return [h('div', { class: 'card bar' },
+      h('button', { class: 'act', onclick: () => { unrep.open = null; render(); } }, '➡️ رجوع'),
+      h('h3', {}, cur.title || '(بدون عنوان)')),
+    h('div', { class: 'card st-' + cur.status }, ...cardBody(cur))];
+  }
+  unrep.open = null;
+  const all = unrepRows();
+  const f = dateMs(unrep.from), t = dateMs(unrep.to, true);
+  const shown = all.filter((r) =>
+    (!unrep.dept || r.department === unrep.dept) && (!unrep.kind || r.kind === unrep.kind) && (!unrep.state || r.state === unrep.state) &&
+    (!f || r.event_ms >= f) && (!t || r.event_ms <= t));
+  const set = (k) => (v) => { unrep[k] = v; unrep.msg = ''; render(); };
+  const pick = (k, label, none, values, text = (x) => x) => field(label, sel([['', none], ...values.map((x) => [x, text(x)])], unrep[k], set(k)));
+  const date = (k) => h('input', { type: 'date', value: unrep[k], onchange: (e) => set(k)(e.target.value) });
+  const bar = h('div', { class: 'card bar' },
+    pick('dept', 'القسم', 'كل الأقسام', [...new Set(all.map((r) => r.department))]),
+    pick('kind', 'النوع', 'الكل', Object.keys(UNREP_KIND), (k) => UNREP_KIND[k]),
+    pick('state', 'الوضع الحالي', 'الكل', [...new Set([...all.map((r) => r.state), ...(unrep.state ? [unrep.state] : [])])]),
+    field('من تاريخ', date('from')), field('إلى تاريخ', date('to')),
+    h('button', { class: 'act org-btn', onclick: () => { Object.assign(unrep, { dept: '', kind: '', state: '', from: '', to: '', msg: '' }); render(); } }, 'مسح الفرز'));
+  const sum = h('div', { class: 'card' },
+    h('h3', {}, '🛠️ غير القابلة للصيانة'),
+    h('div', { class: 'sum' },
+      h('span', { class: 'chip' }, 'السجلات: ' + shown.length),
+      ...Object.entries(UNREP_KIND).map(([k, l]) => h('span', { class: 'chip warn' }, l + ': ' + shown.filter((r) => r.kind === k).length))),
+    h('button', { class: 'act', disabled: !shown.length, onclick: async () => {
+      const r = await window.api.saveCsv('unrepairable', [['العمل', 'القسم', 'المنطقة', 'النوع', 'الكادر', 'السبب', 'التاريخ', 'الوضع الحالي'],
+        ...shown.map((x) => [x.title, x.department, x.area, x.kind === 'assess' ? 'غير ممكن صيانتها' : 'تعذّر العمل', x.crew, x.reason, x.event_ms ? fmtT(x.event_ms) : '', x.state])]);
+      unrep.msg = r.ok ? '✅ تم التصدير' : (r.canceled ? '' : r.error); render();
+    } }, '⬇️ تصدير Excel/CSV'),
+    unrep.msg ? h('span', { class: 'small' }, unrep.msg) : '');
+  if (!shown.length) return [sum, bar, h('div', { class: 'empty' }, 'لا توجد سجلات مطابقة')];
+  return [sum, bar, h('div', { class: 'card' }, h('table', {},
+    h('tr', {}, ...['العمل', 'القسم / المنطقة', 'النوع / السبب', 'الكادر', 'التاريخ', 'الوضع الحالي', ''].map((x) => h('th', {}, x))),
+    ...shown.map((r) => h('tr', {},
+      h('td', {}, r.title || '(بدون عنوان)'),
+      h('td', {}, r.department || '-', h('div', { class: 'small' }, r.area || '')),
+      h('td', {}, UNREP_KIND[r.kind], h('div', { class: 'small' }, r.reason || '')),
+      h('td', {}, r.crew || '-'),
+      h('td', {}, r.event_ms ? fmtT(r.event_ms) : '-'),
+      h('td', {}, r.state),
+      h('td', {}, r.c ? h('button', { class: 'act org-btn', onclick: () => { unrep.open = r.id; render(); } }, 'التفاصيل') : '')))))];
+}
+
 // عنوان الصفحة وعدّادات الشريط الجانبي ومؤشرات الأداء السريعة
 function updateChrome() {
   const b = document.querySelector('nav button.on');
@@ -1667,6 +2113,8 @@ function updateChrome() {
   setBadge('b-new', cnt((c) => c.status === 'new'));
   setBadge('b-scan', scans.filter((x) => x.state === 'ready').length);
   setBadge('b-routed', cnt((c) => c.status === 'routed' || c.status === 'in_progress' || c.status === 'pending_review'));
+  setBadge('b-unassigned', cnt(isUnassigned));
+  setBadge('b-unrep', cnt((c) => c.status !== 'resolved' && (c.repairable === false || (c.blockedReason && !c.crew))));
   const k = document.getElementById('kpis');
   if (!k) return;
   const sod = new Date(); sod.setHours(0, 0, 0, 0);
@@ -1681,8 +2129,8 @@ function updateChrome() {
 
 
 
-// ---------------- السكانر (مسح الشكاوى الورقية وقراءتها وتحديد نوعها) ----------------
-let scans = [], scanBusy = false, scanFolderPath = '', scanMsg = '';
+// ---------------- رفع صور الشكاوى الورقية وقراءتها وتحديد نوعها ----------------
+let scans = [], scanMsg = '';
 function scanOnItem(it) {
   if (it.state === 'ready') it.dept = it.known ? it.department : '';
   const i = scans.findIndex((x) => x.id === it.id);
@@ -1722,110 +2170,37 @@ function scanCard(it) {
 }
 function renderScan() {
   const top = h('div', { class: 'card' },
-    h('h3', {}, '🖨️ مسح الشكاوى الورقية'),
-    h('p', { class: 'small' }, 'امسح الورقة أو استورد صورتها؛ يقرأ النموذج النص ويحدد القسم والأولوية، ثم تراجع الشكوى وتحفظها فتدخل النظام كأي شكوى. الورقة بخط اليد قد تحتاج تصحيحاً قبل الحفظ.'),
-    h('button', { class: 'act', disabled: scanBusy, onclick: async () => {
-      scanBusy = true; scanMsg = 'بانتظار السكانر… أكمل المسح من نافذة الجهاز'; render();
-      const r = await window.api.scanAcquire();
-      scanBusy = false; scanMsg = r.ok ? 'تم المسح، جارٍ قراءة الورقة…' : (r.canceled ? '' : r.error); render();
-    } }, '🖨️ مسح من السكانر'),
+    h('h3', {}, '🖼️ رفع صور الشكاوى الورقية'),
+    h('p', { class: 'small' }, 'ارفع صورة الورقة (JPG أو PNG)؛ يقرأ النموذج النص ويحدد القسم والأولوية، ثم تراجع الشكوى وتحفظها فتدخل النظام كأي شكوى.'),
     h('button', { class: 'act', onclick: async () => {
       const r = await window.api.scanImport();
       scanMsg = r.ok ? 'جارٍ قراءة ' + r.count + ' صورة…' : ''; render();
-    } }, '🖼️ استيراد صور'),
-    scanMsg ? h('p', { class: 'small' }, scanMsg) : '',
-    h('p', { class: 'small' }, 'مجلد المراقبة (للسكانرات التي تحفظ في مجلد، أو لمسح عدة أوراق متتالية): ' + (scanFolderPath || 'غير محدد')),
-    h('button', { class: 'act', onclick: async () => { scanFolderPath = await window.api.scanFolder('pick'); render(); } }, '📁 اختيار مجلد'),
-    scanFolderPath ? h('button', { class: 'act', onclick: async () => { scanFolderPath = await window.api.scanFolder('clear'); render(); } }, 'إيقاف المراقبة') : '');
+    } }, '🖼️ تحميل صور'),
+    scanMsg ? h('p', { class: 'small' }, scanMsg) : '');
   const out = [top];
-  if (!scans.length) out.push(h('div', { class: 'empty' }, 'لا توجد ورقات ممسوحة بانتظار المراجعة'));
+  if (!scans.length) out.push(h('div', { class: 'empty' }, 'لا توجد صور بانتظار المراجعة'));
   scans.forEach((it) => out.push(scanCard(it)));
   return out;
 }
 
-// ---------------- الأرشيف المحلي (قراءة وبحث في نسخة SQLite) ----------------
-const arch = { q: '', dept: 'all', status: 'all', from: '', to: '', sort: 'newest', page: 1 };
-const ARCH_SORTS = { newest: 'الأحدث أولاً', oldest: 'الأقدم أولاً', resolved: 'الأحدث إنجازاً', dept: 'حسب القسم' };
-let archToken = 0;
-const archFilter = () => ({ ...arch, from: dateMs(arch.from), to: dateMs(arch.to, true), size: 25 });
-const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
-
-function archCard(c) {
-  const meta = [STATUS[c.status] || c.status, c.department, c.priority ? 'أولوية ' + (PRI[c.priority] || c.priority) : '', c.area ? 'الحي: ' + c.area : '', c.crew ? 'الكادر: ' + c.crew : ''].filter(Boolean).join(' • ');
-  const dates = (c.created_ms ? 'وصلت: ' + fmtT(c.created_ms) : '') + (c.resolved_ms ? ' • أُنجزت: ' + fmtT(c.resolved_ms) : '') + (c.rating ? ' • التقييم: ' + '⭐'.repeat(c.rating) : '');
-  return h('div', { class: 'card st-' + c.status },
-    h('h3', {}, c.title || '(بدون عنوان)'),
-    h('small', {}, meta),
-    h('p', { class: 'small' }, dates),
-    h('details', {},
-      h('summary', {}, 'عرض التفاصيل'),
-      h('p', {}, c.text || ''),
-      c.summary ? h('p', { class: 'small' }, '🤖 ملخص التحليل: ' + c.summary) : '',
-      c.voice_text ? h('p', { class: 'small' }, '🎙️ تفريغ الصوت: ' + c.voice_text) : '',
-      c.reply ? h('p', { class: 'reply' }, 'ملخص العمل: ' + c.reply) : '',
-      (c.name || c.phone) ? h('p', { class: 'small' }, '👤 ' + [c.name, c.phone].filter(Boolean).join(' • ')) : '',
-      (c.has_image || c.has_voice) ? h('p', { class: 'small' }, 'الصور والتسجيلات الصوتية لا تُنسخ إلى الأرشيف المحلي، وتبقى في Firestore.') : '',
-      c.lat ? h('button', { class: 'act', onclick: () => window.api.openMap(c.lat, c.lng) }, '📍 الموقع') : '',
-      h('p', { class: 'small' }, 'رقم الشكوى: ' + c.id)));
-}
-
-function renderArchive() {
-  const box = h('div', {});
-  const token = ++archToken;
-  (async () => {
-    const st = await window.api.archiveStats();
-    if (token !== archToken) return;
-    if (!st.ok) { box.append(h('div', { class: 'empty' }, 'تعذّر فتح الأرشيف: ' + st.error)); return; }
-    const bar = h('div', { class: 'card bar' },
-      field('القسم', sel([['all', 'كل الأقسام'], ...st.byDept.map((d) => [d.k, d.k + ' (' + d.n + ')'])], arch.dept, (v) => { arch.dept = v; arch.page = 1; render(); })),
-      field('الحالة', sel([['all', 'الكل'], ...Object.entries(STATUS)], arch.status, (v) => { arch.status = v; arch.page = 1; render(); })),
-      field('من تاريخ', h('input', { type: 'date', value: arch.from, onchange: (e) => { arch.from = e.target.value; arch.page = 1; render(); } })),
-      field('إلى تاريخ', h('input', { type: 'date', value: arch.to, onchange: (e) => { arch.to = e.target.value; arch.page = 1; render(); } })),
-      field('بحث (عنوان، نص، اسم، هاتف، رد…)', textBox(arch.q, (v) => { arch.q = v; arch.page = 1; })),
-      field('الفرز', sel(Object.entries(ARCH_SORTS), arch.sort, (v) => { arch.sort = v; arch.page = 1; render(); })));
-    const info = h('div', { class: 'sum' },
-      h('span', { class: 'chip' }, 'إجمالي المؤرشف: ' + st.total),
-      st.minMs ? h('span', { class: 'chip' }, 'من ' + fmtT(st.minMs) + ' إلى ' + fmtT(st.maxMs)) : '',
-      h('span', { class: 'chip' }, 'حجم الملف: ' + fmtSize(st.size)));
-    const res = h('div', { class: 'sum' });
-    const acts = h('div', { class: 'card bar' },
-      h('button', { class: 'act', onclick: () => render() }, '🔄 تحديث'),
-      h('button', { class: 'act', onclick: async () => {
-        const r = await window.api.archiveExport(archFilter());
-        if (r.ok) res.textContent = 'تم تصدير ' + r.count + ' شكوى إلى ملف CSV يفتح في Excel';
-        else if (!r.canceled) res.textContent = 'تعذّر التصدير: ' + r.error;
-      } }, '⬇️ تصدير النتائج (Excel/CSV)'),
-      h('button', { class: 'act', onclick: () => window.api.openArchive() }, '📂 فتح مجلد ملف الأرشيف'),
-      h('span', { class: 'small' }, 'تُنسخ الشكاوى تلقائياً وتبقى هنا حتى لو حُذفت من Firebase.'));
-    box.append(bar, info, acts, res);
-    const q = await window.api.archiveQuery({ ...archFilter(), page: arch.page });
-    if (token !== archToken) return;
-    if (!q.ok) { box.append(h('div', { class: 'empty' }, 'تعذّر البحث: ' + q.error)); return; }
-    arch.page = q.page;
-    res.textContent = 'النتائج: ' + q.total + ' شكوى';
-    if (!q.rows.length) { box.append(h('div', { class: 'empty' }, 'لا توجد شكاوى مطابقة في الأرشيف')); return; }
-    const pager = () => h('div', { class: 'card pager bar' },
-      h('button', { class: 'act', disabled: q.page <= 1, onclick: () => { arch.page = q.page - 1; render(); } }, 'السابق'),
-      h('span', { class: 'small' }, 'صفحة ' + q.page + ' من ' + q.pages),
-      h('button', { class: 'act', disabled: q.page >= q.pages, onclick: () => { arch.page = q.page + 1; render(); } }, 'التالي'));
-    box.append(pager(), ...q.rows.map(archCard), pager());
-  })();
-  return [box];
-}
-
 function render() {
+  // أثناء الكتابة في بحث الكوادر تُحدَّث النتائج فقط
+  if (tab === 'report' && rc.view === 'crews' && document.activeElement && document.activeElement.id === 'rc-q') return rcPaint();
   const v = document.getElementById('view');
   v.replaceChildren();
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
   updateChrome();
-  if (tab === 'settings') return v.append(...renderSettings());
-  if (tab === 'report') return v.append(...renderReport());
+  if (tab === 'settings') return v.append(...renderSettings(), passwordCard());
+  if (tab === 'unassigned') return v.append(...renderUnassigned());
+  if (tab === 'chat') return v.append(...renderChat());
+  if (tab === 'ratings') return v.append(...renderRatings());
+  if (tab === 'unrep') return v.append(...renderUnrep());
+  if (tab === 'report') return v.append(...renderReportPage());
   if (tab === 'setup') return v.append(...renderSetup());
   if (tab === 'crews') return v.append(...renderBusy());
   if (tab === 'perf') return v.append(...renderPerf());
   if (tab === 'classify') return v.append(...renderClassify());
   if (tab === 'done') return v.append(...renderDone());
-  if (tab === 'archive') return v.append(...renderArchive());
   if (tab === 'scan') return v.append(...renderScan());
   if (tab === 'manual') return v.append(...renderManual());
   const items = list.filter((c) => (tab === 'new' ? c.status === 'new' : c.status !== 'new'));
@@ -1841,12 +2216,12 @@ function render() {
 }
 
 document.getElementById('view').addEventListener('click', (e) => { if (e.target.tagName === 'IMG' && e.target.src) zoom(e.target.src); });
-document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.t; render(); }));
-window.api.onComplaints((d) => { list = d; if (tab !== 'settings' && tab !== 'manual' && tab !== 'archive' && tab !== 'scan') render(); });
+document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.t; drill.col = null; drill.sec = null; rate.open = null; render(); }));
+window.api.onComplaints((d) => { list = d; if (tab === 'chat') updateChrome(); else if (tab !== 'settings' && tab !== 'manual' && tab !== 'scan') render(); });
 window.api.onDeptCrews((d) => { deptCrews = d; if (tab === 'crews' || tab === 'perf' || tab === 'setup') render(); });
 window.api.onStaff((d) => { staff = d; if (tab === 'report' || tab === 'crews' || tab === 'perf' || tab === 'setup') render(); });
 setInterval(() => { if (tab === 'crews') render(); }, 60000);
 window.api.onScan(scanOnItem);
-window.api.scanFolder('get').then((p) => { scanFolderPath = p; });
+document.getElementById('logout').onclick = () => window.api.authLogout();
 window.api.onLog((m) => { document.getElementById('log').textContent = m; });
 window.api.getSettings().then((s) => { settings = s; render(); });

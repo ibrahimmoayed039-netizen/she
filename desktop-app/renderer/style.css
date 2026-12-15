@@ -520,3 +520,18 @@ button.act.on{background:linear-gradient(180deg,#f59e0b,#c2410c);box-shadow:0 4p
 .acc[open]{border-color:var(--primary)}
 .acc>.bar{padding:6px 14px 14px;border-top:1px solid var(--border);background:var(--surface2);margin:0}
 .setup-page .sec-body details.acc{box-shadow:var(--sh-sm),var(--hl)}
+
+/* ---- أعمدة تقارير الفروع ---- */
+.bcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:10px 0}
+.bcol,.bsec{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:16px;cursor:pointer;box-shadow:var(--sh-sm)}
+.bcol{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 10px;border-top:6px solid var(--border)}
+.bcol>b{font-size:30px}
+.bcol:hover,.bsec:not(:disabled):hover{background:var(--surface2);border-color:var(--primary)}
+.bc-done{border-top-color:#22c55e}.bc-doneLate{border-top-color:#3b82f6}.bc-working{border-top-color:#f97316}.bc-waiting{border-top-color:#8b5cf6}.bc-late{border-top-color:#dc2626}
+.bsecs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.bsec{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 18px;text-align:start}
+.bsec>span{display:flex;flex-direction:column;gap:4px}
+.bsec small{color:var(--muted)}
+.bsec>strong{font-size:28px}
+.bsec:disabled{opacity:.5;cursor:default}
+.bjobs{display:flex;flex-direction:column;gap:10px}

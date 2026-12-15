@@ -23,6 +23,8 @@
     "productName": "ComplaintsCenter",
     "files": [
       "main.js",
+      "auth.js",
+      "materials-ai.js",
       "preload.js",
       "renderer/**",
       "build/icon.png",

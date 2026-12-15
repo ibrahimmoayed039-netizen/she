@@ -1,0 +1,16 @@
+.rc-search input[type=search]{width:100%;box-sizing:border-box;font-size:18px;padding:14px 18px;border-radius:14px;border:2px solid var(--primary);background:var(--surface);color:var(--text);margin-bottom:10px}
+.rc-states{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.rc-state{display:flex;align-items:baseline;gap:10px;padding:14px 18px;border:2px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);cursor:pointer;font:inherit}
+.rc-state b{font-size:30px}.rc-state.busy b{color:var(--primary)}.rc-state.free b{color:var(--ok)}.rc-state.late b{color:var(--danger)}
+.rc-state.on{border-color:var(--primary);background:var(--info-bg)}
+.rc-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.rc-row{background:var(--surface);border:1px solid var(--border);border-inline-start:6px solid var(--border);border-radius:12px;margin-bottom:8px}
+.rc-row.has-late{border-inline-start-color:var(--danger)}.rc-row.open{border-color:var(--primary)}
+.rc-head{display:grid;grid-template-columns:minmax(160px,1fr) repeat(5,minmax(62px,100px));gap:8px;align-items:center;width:100%;padding:12px 16px;border:0;background:none;color:var(--text);font:inherit;text-align:start;cursor:pointer}
+.rc-who,.rc-num{display:flex;flex-direction:column;gap:3px}.rc-num{text-align:center}
+.rc-who b{font-size:17px}.rc-head small,.rc-job small{color:var(--muted)}.rc-num b{font-size:18px}.rc-num.bad b{color:var(--danger)}
+.rc-strip{display:flex;flex-wrap:wrap;gap:3px;min-height:14px}.rc-strip i{width:7px;height:14px;border-radius:2px}
+.rc-strip .late{background:#dc2626}.rc-strip .open{background:#2563eb}.rc-strip .done{background:#22c55e}.rc-strip .slow{background:#f59e0b}
+.rc-file{padding:4px 16px 14px;border-top:1px solid var(--border)}
+.rc-job{display:flex;flex-direction:column;gap:3px;align-items:flex-start;padding:9px 12px;margin-bottom:6px;border-radius:8px;background:var(--surface2);border-inline-start:4px solid var(--primary)}
+.rc-job.late{border-inline-start-color:var(--danger)}.rc-job.done{border-inline-start-color:var(--ok)}

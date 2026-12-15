@@ -58,7 +58,8 @@ data class Complaint(
     val materialsReady: Boolean, val assessedMs: Long,
     val materialsStatus: String, val materialsNote: String, val returnNote: String,
     val blockedReason: String, val blockedBy: String,
-    val voiceB64: String, val voiceSec: Long, val voiceText: String
+    val voiceB64: String, val voiceSec: Long, val voiceText: String,
+    val unrepairableReason: String
 )
 
 fun toComplaint(d: DocumentSnapshot) = Complaint(
@@ -77,7 +78,8 @@ fun toComplaint(d: DocumentSnapshot) = Complaint(
     d.getBoolean("materialsReady") ?: false, d.getTimestamp("assessedAt")?.toDate()?.time ?: 0L,
     d.getString("materialsStatus") ?: "", d.getString("materialsNote") ?: "", d.getString("returnNote") ?: "",
     d.getString("blockedReason") ?: "", d.getString("blockedBy") ?: "",
-    d.getString("voiceB64") ?: "", d.getLong("voiceSec") ?: 0L, d.getString("voiceText") ?: ""
+    d.getString("voiceB64") ?: "", d.getLong("voiceSec") ?: 0L, d.getString("voiceText") ?: "",
+    d.getString("unrepairableReason") ?: ""
 )
 
 fun priorityColor(c: Complaint): Color = when {
@@ -364,15 +366,16 @@ fun openMap(ctx: Context, lat: Double, lng: Double) {
 }
 
 /** تقرير الموظف للمدير: الفرع المسؤول، هل يمكن صيانتها، والمواد المطلوبة */
-fun sendReport(id: String, branch: String, repairable: Boolean, materials: String) {
+fun sendReport(id: String, branch: String, repairable: Boolean, materials: String, reason: String) {
     FirebaseFirestore.getInstance().collection("complaints").document(id).update(
         mapOf(
             "branch" to branch, "repairable" to repairable,
             "materials" to (if (repairable) materials else ""),
+            "unrepairableReason" to (if (repairable) "" else reason),
             "assessedAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp()
         )
     ).addOnSuccessListener {
-        logEvent(id, "أرسل تقرير الصيانة: " + (if (repairable) "ممكن صيانتها" else "غير ممكن") +
+        logEvent(id, "أرسل تقرير الصيانة: " + (if (repairable) "ممكن صيانتها" else "غير ممكن — السبب: $reason") +
             (if (branch.isNotBlank()) " (الفرع: $branch)" else "") +
             (if (repairable && materials.isNotBlank()) " — المواد: $materials" else ""))
     }.alertOnFail("حفظ التقرير")
@@ -698,6 +701,7 @@ fun Detail(c: Complaint, branches: List<String>, crews: List<String>, busyCrews:
     var reply by rememberSaveable(c.id) { mutableStateOf(c.reply) }
     var branch by rememberSaveable(c.id) { mutableStateOf(c.branch) }
     var repairable by rememberSaveable(c.id) { mutableStateOf(c.repairable) }
+    var unrepReason by rememberSaveable(c.id) { mutableStateOf(c.unrepairableReason) }
     var materials by rememberSaveable(c.id) { mutableStateOf(c.materials) }
     val bmp = remember(c.id) {
         if (c.imageB64.isEmpty()) null else try {
@@ -737,7 +741,7 @@ fun Detail(c: Complaint, branches: List<String>, crews: List<String>, busyCrews:
                         DepthButton(onClick = { markMaterialsReady(c.id); onClose() }) { Text("📦 تم تجهيز المواد") }
                     }
                 }
-                if (c.repairable == false && c.status != "resolved") Alert("🚫 التقرير: غير ممكن الصيانة — بانتظار قرار الإدارة")
+                if (c.repairable == false && c.status != "resolved") Alert("🚫 التقرير: غير ممكن الصيانة — بانتظار قرار الإدارة" + (if (c.unrepairableReason.isNotBlank()) " — السبب: " + c.unrepairableReason else ""))
                 Text(c.text)
                 if (c.voiceB64.isNotEmpty()) {
                     val vctx = androidx.compose.ui.platform.LocalContext.current
@@ -841,6 +845,9 @@ fun Detail(c: Complaint, branches: List<String>, crews: List<String>, busyCrews:
                         RadioButton(selected = repairable == false, onClick = { repairable = false })
                         Text("غير ممكن")
                     }
+                    if (repairable == false) {
+                        DepthField(unrepReason, { unrepReason = it }, label = { Text("سبب عدم إمكانية الصيانة (إلزامي)") }, modifier = Modifier.fillMaxWidth())
+                    }
                     if (repairable == true) {
                         DepthField(materials, { materials = it }, label = { Text("المواد المطلوبة للصيانة") }, modifier = Modifier.fillMaxWidth())
                     }
@@ -892,7 +899,8 @@ fun Detail(c: Complaint, branches: List<String>, crews: List<String>, busyCrews:
                         r == null -> err = "اختر: ممكن صيانتها أو غير ممكن"
                         !crewMode && branches.isNotEmpty() && branch.isBlank() -> err = "اختر الفرع المسؤول"
                         r && materials.isBlank() -> err = "اكتب المواد المطلوبة للصيانة"
-                        else -> { sendReport(c.id, branch, r, materials.trim()); onClose() }
+                        !r && unrepReason.isBlank() -> err = "اكتب سبب عدم إمكانية الصيانة"
+                        else -> { sendReport(c.id, branch, r, materials.trim(), unrepReason.trim()); onClose() }
                     }
                 }) { Text("إرسال التقرير للمدير") }
                 else if (branches.isNotEmpty()) GhostButton(enabled = branch.isNotBlank() && branch != c.branch, onClick = { setBranch(c.id, branch); onClose() }) { Text("حفظ الفرع") }

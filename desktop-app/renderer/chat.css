@@ -1,0 +1,21 @@
+/* ===== محادثة الشكاوى ===== */
+.chat-sum>summary{cursor:pointer;font-weight:600}
+.chat-tbls{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:8px}
+.chat-box{display:flex;flex-direction:column;gap:12px}
+.chat-log{min-height:260px;max-height:calc(100vh - 430px);overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:6px 2px}
+.chat-hello{margin:auto;text-align:center;padding:24px;color:var(--muted)}
+.chat-hello b{display:block;font-size:17px;color:var(--text);margin-bottom:6px}
+.chat-msg{max-width:86%;padding:10px 14px;border-radius:16px;box-shadow:var(--sh-sm),var(--hl);border:1px solid var(--border)}
+.chat-msg.me{align-self:flex-start;background:var(--info-bg)}
+.chat-msg.ai{align-self:flex-end;background:var(--surface)}
+.chat-msg.wait{opacity:.7}
+.chat-who{font-size:12px;color:var(--muted);margin-bottom:4px}
+.chat-txt{white-space:pre-wrap;line-height:1.85;font-size:14.5px;word-break:break-word}
+.chat-err{padding:10px 14px;border-radius:12px;background:var(--danger-bg);color:var(--danger);font-size:14px}
+.chat-qs{display:flex;flex-wrap:wrap;gap:8px}
+button.chat-q{cursor:pointer;font:inherit;font-size:13px;border:1px solid var(--border)}
+button.chat-q:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+button.chat-q:disabled{opacity:.5;cursor:default}
+.chat-row{display:flex;gap:10px;align-items:flex-end}
+.chat-in{height:58px;min-height:58px;max-height:160px;flex:1}
+.chat-row>button.act{height:46px;margin:0}

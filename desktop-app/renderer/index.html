@@ -5,6 +5,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' data:; style-src 'self'">
   <title>مركز الشكاوى</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="crew-report.css">
+  <link rel="stylesheet" href="chat.css">
+  <link rel="stylesheet" href="materials.css">
 </head>
 <body>
   <div class="app">
@@ -18,18 +21,22 @@
         <button data-t="new" class="on"><span class="ico">📥</span><span class="lbl">بانتظار التحليل</span><span class="badge hide" id="b-new"></span></button>
         <button data-t="routed"><span class="ico">📌</span><span class="lbl">تم التوجيه</span><span class="badge soft hide" id="b-routed"></span></button>
         <button data-t="manual"><span class="ico">✍️</span><span class="lbl">إدخال يدوي</span></button>
-        <button data-t="scan"><span class="ico">🖨️</span><span class="lbl">السكانر</span><span class="badge soft hide" id="b-scan"></span></button>
+        <button data-t="scan"><span class="ico">🖼️</span><span class="lbl">تحميل صورة</span><span class="badge soft hide" id="b-scan"></span></button>
         <button data-t="classify"><span class="ico">🗂️</span><span class="lbl">تصنيف الشكاوى</span></button>
         <button data-t="done"><span class="ico">✅</span><span class="lbl">الأعمال المنجزة</span></button>
-        <button data-t="archive"><span class="ico">🗄️</span><span class="lbl">الأرشيف</span></button>
         <div class="nav-grp">المتابعة</div>
         <button data-t="perf"><span class="ico">📊</span><span class="lbl">أداء الكوادر</span></button>
         <button data-t="crews"><span class="ico">🚧</span><span class="lbl">حالة الكوادر الآن</span></button>
         <button data-t="setup"><span class="ico">🧭</span><span class="lbl">توزيع الكوادر والقواطع</span></button>
-        <button data-t="report"><span class="ico">🏢</span><span class="lbl">تقارير الفروع</span></button>
+        <button data-t="unassigned"><span class="ico">📌</span><span class="lbl">غير المسندة</span><span class="badge soft hide" id="b-unassigned"></span></button>
+        <button data-t="chat"><span class="ico">💬</span><span class="lbl">محادثة الشكاوى</span></button>
+        <button data-t="ratings"><span class="ico">⭐</span><span class="lbl">تقييمات المواطنين</span></button>
+        <button data-t="unrep"><span class="ico">🛠️</span><span class="lbl">غير القابلة للصيانة</span><span class="badge soft hide" id="b-unrep"></span></button>
+        <button data-t="report"><span class="ico">🏢</span><span class="lbl">التقارير</span></button>
         <div class="nav-grp">النظام</div>
         <button data-t="settings"><span class="ico">⚙️</span><span class="lbl">الإعدادات</span></button>
       </nav>
+      <button id="logout" class="act">🔒 تسجيل الخروج</button>
       <div class="side-foot">نظام الشكاوى المتكامل</div>
     </aside>
     <section class="content">
@@ -42,5 +49,8 @@
     </section>
   </div>
   <script src="renderer.js"></script>
+  <script src="crew-report.js"></script>
+  <script src="materials.js"></script>
+  <script src="chat.js"></script>
 </body>
 </html>

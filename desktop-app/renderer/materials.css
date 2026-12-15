@@ -1,0 +1,7 @@
+/* ===== المواد المقترحة ===== */
+.matsug{margin:10px 0;padding:10px 12px;border-radius:14px;border:1px dashed var(--border);background:var(--info-bg)}
+.matsug-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.matsug-list{margin:8px 0 0;padding-inline-start:20px;line-height:1.9}
+.matsug-list li.strong b{color:var(--text)}
+.matsug-list li:not(.strong){opacity:.75}
+.matsug-cases summary{cursor:pointer;font-size:13px;margin-top:6px}

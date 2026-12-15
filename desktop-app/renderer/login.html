@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>مركز الشكاوى — تسجيل الدخول</title>
+  <link rel="stylesheet" href="login.css">
+</head>
+<body>
+  <main>
+    <div class="logo">📣</div>
+    <h1 id="title">مركز الشكاوى</h1>
+    <p id="hint"></p>
+    <form id="form">
+      <input id="code" placeholder="رمز الاسترداد" autocomplete="off" dir="ltr">
+      <input id="user" placeholder="اسم المستخدم" autocomplete="off">
+      <input id="pw" type="password" placeholder="رمز المرور">
+      <input id="pw2" type="password" placeholder="تأكيد رمز المرور">
+      <button id="go" type="submit"></button>
+    </form>
+    <p id="msg" role="alert"></p>
+    <button id="alt" class="link" type="button"></button>
+  </main>
+  <script src="login.js"></script>
+</body>
+</html>
