@@ -1,5 +1,5 @@
 // ---------------- تقارير الكوادر: بحث وملف لكل كادر ----------------
-const rc = { view: 'crews', q: '', dept: 'all', period: 'all', state: 'all', sort: 'attention', open: null };
+const rc = { view: 'perf', q: '', dept: 'all', period: 'all', state: 'all', sort: 'attention', open: null };
 const RC_PERIODS = { all: ['كل الفترات', 0], d1: ['آخر 24 ساعة', 1], d7: ['آخر 7 أيام', 7], d30: ['آخر 30 يوماً', 30] };
 const RC_SORTS = {
   attention: ['الأحوج للمتابعة', (a, b) => b.late - a.late || b.open.length - a.open.length],
@@ -73,8 +73,9 @@ function rcPaint() {
 }
 
 function renderReportPage() {
-  const tabs = h('div', { class: 'subtabs' }, ...[['crews', '👷 تقارير الكوادر'], ['org', '🏢 الأقسام والفروع']].map(([k, l]) => h('button', { class: 'subtab' + (rc.view === k ? ' on' : ''), onclick: () => { rc.view = k; drill.col = null; render(); } }, l)));
+  const tabs = h('div', { class: 'subtabs' }, ...[['perf', '📊 أداء الكوادر'], ['crews', '👷 ملف كل كادر'], ['org', '🏢 الأقسام والفروع']].map(([k, l]) => h('button', { class: 'subtab' + (rc.view === k ? ' on' : ''), onclick: () => { rc.view = k; drill.col = null; pui.crew = null; pui.job = null; render(); } }, l)));
   if (rc.view === 'org') return [tabs, ...renderReport()];
+  if (rc.view === 'perf') return [tabs, ...renderPerf()];
   const pick = (key, entries) => sel(entries, rc[key], (v) => { rc[key] = v; rcPaint(); });
   const bar = h('div', { class: 'card rc-search' },
     h('input', { id: 'rc-q', type: 'search', value: rc.q, placeholder: 'ابحث باسم الكادر أو المسؤول أو المنطقة أو عنوان الشكوى…', oninput: (e) => { rc.q = e.target.value; rcPaint(); } }),

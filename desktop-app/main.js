@@ -1076,6 +1076,33 @@ ipcMain.handle('crew:create', async (_, p) => {
 });
 const PRI_AR = { urgent: 'عاجلة', high: 'عالية', medium: 'متوسطة', low: 'منخفضة' };
 // تغيير أولوية شكوى بعينها يدوياً (حادث طارئ مثلاً)
+// إسناد/تغيير الكادر يدوياً من المدير (نفس حقول إسناد تطبيق الموظف؛ الإشعارات تصدر تلقائياً من مراقب الشكاوى)
+ipcMain.handle('crew:assign', async (_, id, crew) => {
+  try {
+    if (!db) return { ok: false, error: 'غير متصل بقاعدة البيانات' };
+    crew = String(crew || '').trim();
+    if (!crew) return { ok: false, error: 'اختر كادراً' };
+    const ref = db.collection('complaints').doc(String(id));
+    let prev = '', title = '';
+    const err = await db.runTransaction(async (t) => {
+      const cur = (await t.get(ref)).data();
+      if (!cur) return 'الشكوى غير موجودة';
+      if (!['routed', 'in_progress'].includes(cur.status) || !cur.department) return 'لا يمكن إسنادها في حالتها الحالية';
+      prev = String(cur.crew || '').trim(); title = cur.title || '';
+      if (prev === crew) return 'هذا الكادر مُسنَد إليها بالفعل';
+      const ts = admin.firestore.FieldValue.serverTimestamp();
+      const m = { crew, crewAt: ts, status: 'in_progress', blockedReason: '', manualAssigned: true, autoAssigned: false, updatedAt: ts };
+      if (prev) m.arrivedAt = admin.firestore.FieldValue.delete(); // الكادر الجديد لم يصل بعد
+      t.update(ref, m);
+      return '';
+    });
+    if (err) return { ok: false, error: err };
+    addLog(String(id), 'المدير', prev ? `غيّر الكادر من «${prev}» إلى «${crew}»` : `أسند الشكوى إلى الكادر «${crew}»`);
+    log(`👷 إسناد يدوي: "${title}" ← ${crew}` + (prev ? ` (بدل ${prev})` : ''));
+    return { ok: true };
+  } catch (e) { log('تعذّر الإسناد اليدوي: ' + e.message); return { ok: false, error: e.message }; }
+});
+
 ipcMain.handle('priority:set', async (_, id, p) => {
   try {
     if (!db || !PRI_AR[p]) return false;

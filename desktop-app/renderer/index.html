@@ -2,12 +2,14 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' data:; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org https://cdnjs.cloudflare.com; media-src 'self' data:; style-src 'self' https://cdnjs.cloudflare.com; script-src 'self' https://cdnjs.cloudflare.com">
   <title>مركز الشكاوى</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="crew-report.css">
   <link rel="stylesheet" href="chat.css">
   <link rel="stylesheet" href="materials.css">
+<link rel="stylesheet" href="geo-sectors.css">
+<link rel="stylesheet" href="crew-suggest.css">
 </head>
 <body>
   <div class="app">
@@ -25,7 +27,6 @@
         <button data-t="classify"><span class="ico">🗂️</span><span class="lbl">تصنيف الشكاوى</span></button>
         <button data-t="done"><span class="ico">✅</span><span class="lbl">الأعمال المنجزة</span></button>
         <div class="nav-grp">المتابعة</div>
-        <button data-t="perf"><span class="ico">📊</span><span class="lbl">أداء الكوادر</span></button>
         <button data-t="crews"><span class="ico">🚧</span><span class="lbl">حالة الكوادر الآن</span></button>
         <button data-t="setup"><span class="ico">🧭</span><span class="lbl">توزيع الكوادر والقواطع</span></button>
         <button data-t="unassigned"><span class="ico">📌</span><span class="lbl">غير المسندة</span><span class="badge soft hide" id="b-unassigned"></span></button>
@@ -52,5 +53,7 @@
   <script src="crew-report.js"></script>
   <script src="materials.js"></script>
   <script src="chat.js"></script>
+<script src="geo-sectors.js"></script>
+<script src="crew-suggest.js"></script>
 </body>
 </html>

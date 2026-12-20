@@ -1,0 +1,5 @@
+.cs-box{margin:8px 0;padding:8px 10px;border-radius:12px;background:var(--surface2);border:1px dashed var(--border)}
+.cs-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.cs-row select{max-width:100%;min-width:180px}
+.cs-why{margin-top:5px;color:var(--muted)}
+td.cs-cell{min-width:260px}

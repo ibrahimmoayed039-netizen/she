@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "593316631715",
+    "project_id": "shakawi-6088b",
+    "storage_bucket": "shakawi-6088b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:593316631715:android:5197c0dfe793eb9ef59b16",
+        "android_client_info": {
+          "package_name": "com.shakawi.citizen"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA9GZExXB7TAC3JyQYq0EfO38yntmSGZlk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

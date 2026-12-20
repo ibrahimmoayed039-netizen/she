@@ -198,10 +198,12 @@ function cardBody(c) {
     c.confirmed ? h('p', { class: 'rep yes' }, '✔ أكّد المواطن أن المشكلة حُلّت') : '',
     c.category ? h('p', { class: 'small' }, '🗂 النوع الذي اختاره المواطن: ' + c.category + (c.aiDepartment ? ' (اقترح التحليل: ' + c.aiDepartment + ')' : '')) : '',
     c.area ? h('p', { class: 'small' }, '📍 الحي الذي اختاره المواطن: ' + c.area + (c.sector ? ' (' + c.sector + ')' : '')) : '',
+    sectorByGeo(c) ? h('p', { class: 'small' }, '🗺 القاطع حسب موقع الشكوى على الخريطة: ' + sectorByGeo(c)) : '',
     c.dupTitle ? h('p', { class: 'rep no' }, '🔁 مكررة: تشبه شكوى سابقة («' + c.dupTitle + '»)') : '',
     c.dupCount ? h('p', { class: 'small' }, '🔁 تكررت هذه الشكوى ' + c.dupCount + ' مرة') : '',
     c.lat !== null ? h('button', { class: 'act', onclick: () => window.api.openMap(c.lat, c.lng) }, '📍 فتح الموقع على الخريطة') : '',
     c.crew ? h('p', { class: 'actor-line act-crew' }, actorChip('crew', 'الكادر المسؤول'), ' ' + crewLabel(c)) : '',
+    (typeof crewAssignBox === 'function') ? crewAssignBox(c) : '',
     c.afterImageB64 ? (c.status === 'resolved' && c.imageB64
       ? h('div', { class: 'ba' },
         h('figure', {}, h('figcaption', {}, 'قبل (من المواطن)'), h('img', { src: 'data:image/jpeg;base64,' + c.imageB64 })),
@@ -824,8 +826,25 @@ function sectorGroup(dept, sc, cards) {
 let sectorForm = { department: '', name: '', areas: '', msg: '' };
 const sectorsOf = (dept) => (settings.sectors || []).filter((x) => x.dept === dept);
 // القاطع الذي تنتمي إليه شكوى: يطابق اسم القاطع أو إحدى مناطقه في الفرع/العنوان/نص الشكوى
+// نقطة داخل مضلع (خوارزمية الشعاع): r = [[lat,lng],...]
+function inRing(lat, lng, r) {
+  let ins = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const yi = r[i][0], xi = r[i][1], yj = r[j][0], xj = r[j][1];
+    if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) ins = !ins;
+  }
+  return ins;
+}
+// القاطع الذي يقع موقع الشكوى داخل نطاقه المرسوم على الخريطة ('' إن لم يوجد)
+function sectorByGeo(c) {
+  if (typeof c.lat !== 'number' || typeof c.lng !== 'number') return '';
+  const hit = sectorsOf(c.department).find((x) => (x.polys || []).some((r) => r.length >= 3 && inRing(c.lat, c.lng, r)));
+  return hit ? hit.name : '';
+}
 function sectorOf(c) {
-  // اختيار المواطن للحي له الأولوية على مطابقة النص
+  // موقع الشكوى داخل نطاق مرسوم على الخريطة له الأولوية الأولى، ثم اختيار المواطن للحي، ثم مطابقة النص
+  const geo = sectorByGeo(c);
+  if (geo) return geo;
   const mine = sectorsOf(c.department);
   const byPick = mine.find((x) => (c.sector && x.name === c.sector && (!c.area || x.areas.includes(c.area))) || (c.area && x.areas.includes(c.area)));
   if (byPick) return byPick.name;
@@ -882,7 +901,7 @@ function sectorManager() {
         field('اسم القاطع', h('input', { type: 'text', placeholder: 'مثال: قاطع الكرادة', value: f.name, oninput: (e) => { f.name = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); const t = e.target.closest('.bar').querySelector('.tags-in input'); if (t) t.focus(); } } })),
         field('المناطق — اكتب منطقة واضغط Enter', tagInput(() => f.areas, (v) => { f.areas = v; }, 'مثال: الكرادة داخل', () => addSector())),
         h('button', { class: 'act primary-wide', onclick: () => addSector() }, '➕ إضافة القاطع')),
-      h('p', { class: 'small' }, 'إذا كان القاطع موجوداً تُضاف المناطق الجديدة إلى مناطقه. تُصنَّف الشكوى تلقائياً إلى القاطع إذا ورد اسمه أو إحدى مناطقه في فرعها أو عنوانها أو نصها.')),
+      h('p', { class: 'small' }, 'إذا كان القاطع موجوداً تُضاف المناطق الجديدة إلى مناطقه. إذا رسمتَ نطاق القاطع على الخريطة فموقع الشكوى له الأولوية في التصنيف؛ وإلا تُصنَّف الشكوى تلقائياً إلى القاطع إذا ورد اسمه أو إحدى مناطقه في فرعها أو عنوانها أو نصها.')),
     msg,
     secs.length ? h('div', { class: 'sec-grid' },
       ...secs.map((x) => h('div', { class: 'sec-card' },
@@ -899,6 +918,7 @@ function sectorManager() {
           if (focusSec === x.name) setTimeout(() => { inp.focus(); focusSec = ''; }, 0);
           return inp;
         })(),
+        h('button', { class: 'act', onclick: (e) => { e.preventDefault(); openSectorMap(d, x.name); } }, '🗺 نطاق على الخريطة' + ((x.polys || []).length ? ' (' + x.polys.length + ')' : ' (غير محدد)')),
         h('button', { class: 'act sec-del-btn', title: 'حذف القاطع', onclick: (e) => { e.preventDefault(); deleteSector(d, x.name); } }, '🗑 حذف القاطع'))))
       : h('div', { class: 'empty' }, 'لا توجد قواطع في هذا القسم بعد — أضف أول قاطع من النموذج أعلاه'));
 }
@@ -1465,7 +1485,7 @@ function jobRow({ c, i }) {
     c.returnNote && !isDone ? h('div', { class: 'small' }, '↩️ أُرجع للكادر: ' + c.returnNote) : '',
     c.reopenCount ? h('div', { class: 'small' }, '🔁 أعاد المواطن فتحها ' + c.reopenCount + ' مرة' + (c.reopenReason ? ': ' + c.reopenReason : '')) : '',
     isDone && c.rating > 0 ? h('div', { class: 'small' }, '⭐ تقييم المواطن: ' + c.rating) : '',
-    tab === 'perf' ? h('button', { class: 'act org-btn', onclick: () => perfGo(c.department + '|' + c.crew, c.id) }, '📄 تفاصيل المشكلة') : '',
+    tab === 'report' && rc.view === 'perf' ? h('button', { class: 'act org-btn', onclick: () => perfGo(c.department + '|' + c.crew, c.id) }, '📄 تفاصيل المشكلة') : '',
     c.lat !== null && c.lat !== undefined ? h('button', { class: 'act org-btn', onclick: () => window.api.openMap(c.lat, c.lng) }, '📍 الموقع على الخريطة') : '');
 }
 
@@ -1948,14 +1968,15 @@ function renderUnassigned() {
       ...[...bySec].sort((a, b) => b[1] - a[1]).map(([k, n]) => h('span', { class: 'chip' }, k + ': ' + n))));
   if (!shown.length) return [sum, bar, h('div', { class: 'empty' }, all.length ? 'لا توجد أعمال مطابقة' : '🎉 لا توجد أعمال غير مسندة')];
   const table = h('div', { class: 'card', }, h('table', {},
-    h('tr', {}, ...['العمل', 'القسم / القاطع', 'المنطقة', 'الأولوية', 'وصلت', 'الانتظار'].map((x) => h('th', {}, x))),
+    h('tr', {}, ...['العمل', 'القسم / القاطع', 'المنطقة', 'الأولوية', 'وصلت', 'الانتظار', 'إسناد الكادر'].map((x) => h('th', {}, x))),
     ...shown.map(({ c, i, sec }) => h('tr', {},
       h('td', {}, c.title, c.blockedReason ? h('div', { class: 'small' }, '🚫 تعذّر: ' + c.blockedReason) : ''),
       h('td', {}, c.department, h('div', { class: 'small' }, sec)),
       h('td', {}, c.area || '-'),
       h('td', {}, PRI[c.priority] || '-'),
       h('td', {}, c.createdMs ? fmtT(c.createdMs) : '-'),
-      h('td', { class: i.late ? 'warn' : '' }, fmtD(i.age) + (i.late ? ' 🔴' : ''))))));
+      h('td', { class: i.late ? 'warn' : '' }, fmtD(i.age) + (i.late ? ' 🔴' : '')),
+      h('td', { class: 'cs-cell' }, crewAssignBox(c)))))); 
   return [sum, bar, table];
 }
 
@@ -2198,7 +2219,6 @@ function render() {
   if (tab === 'report') return v.append(...renderReportPage());
   if (tab === 'setup') return v.append(...renderSetup());
   if (tab === 'crews') return v.append(...renderBusy());
-  if (tab === 'perf') return v.append(...renderPerf());
   if (tab === 'classify') return v.append(...renderClassify());
   if (tab === 'done') return v.append(...renderDone());
   if (tab === 'scan') return v.append(...renderScan());
@@ -2218,8 +2238,8 @@ function render() {
 document.getElementById('view').addEventListener('click', (e) => { if (e.target.tagName === 'IMG' && e.target.src) zoom(e.target.src); });
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.t; drill.col = null; drill.sec = null; rate.open = null; render(); }));
 window.api.onComplaints((d) => { list = d; if (tab === 'chat') updateChrome(); else if (tab !== 'settings' && tab !== 'manual' && tab !== 'scan') render(); });
-window.api.onDeptCrews((d) => { deptCrews = d; if (tab === 'crews' || tab === 'perf' || tab === 'setup') render(); });
-window.api.onStaff((d) => { staff = d; if (tab === 'report' || tab === 'crews' || tab === 'perf' || tab === 'setup') render(); });
+window.api.onDeptCrews((d) => { deptCrews = d; if (tab === 'crews' || tab === 'report' || tab === 'setup') render(); });
+window.api.onStaff((d) => { staff = d; if (tab === 'report' || tab === 'crews' || tab === 'setup') render(); });
 setInterval(() => { if (tab === 'crews') render(); }, 60000);
 window.api.onScan(scanOnItem);
 document.getElementById('logout').onclick = () => window.api.authLogout();

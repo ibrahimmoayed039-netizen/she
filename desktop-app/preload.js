@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('api', {
   pickImage: () => ipcRenderer.invoke('image:pick'),
   addComplaint: (d) => ipcRenderer.invoke('complaint:add', d),
   setPriority: (id, p) => ipcRenderer.invoke('priority:set', id, p),
+  assignCrew: (id, crew) => ipcRenderer.invoke('crew:assign', id, crew),
   createDeptStaff: (p) => ipcRenderer.invoke('staff:createDept', p),
   onDeptCrews: (cb) => ipcRenderer.on('deptCrews', (_, d) => cb(d)),
   editCrews: (dept, add, remove) => ipcRenderer.invoke('crews:edit', dept, add, remove),
