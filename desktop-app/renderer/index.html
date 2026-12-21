@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="materials.css">
 <link rel="stylesheet" href="geo-sectors.css">
 <link rel="stylesheet" href="crew-suggest.css">
+<link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
   <div class="app">
@@ -19,8 +20,9 @@
         <div class="brand-t"><b>مركز الشكاوى</b><span>إدارة وتوجيه ومتابعة</span></div>
       </div>
       <nav>
+        <button data-t="dash" class="on"><span class="ico">🏠</span><span class="lbl">لوحة القيادة</span></button>
         <div class="nav-grp">الشكاوى</div>
-        <button data-t="new" class="on"><span class="ico">📥</span><span class="lbl">بانتظار التحليل</span><span class="badge hide" id="b-new"></span></button>
+        <button data-t="new"><span class="ico">📥</span><span class="lbl">بانتظار التحليل</span><span class="badge hide" id="b-new"></span></button>
         <button data-t="routed"><span class="ico">📌</span><span class="lbl">تم التوجيه</span><span class="badge soft hide" id="b-routed"></span></button>
         <button data-t="manual"><span class="ico">✍️</span><span class="lbl">إدخال يدوي</span></button>
         <button data-t="scan"><span class="ico">🖼️</span><span class="lbl">تحميل صورة</span><span class="badge soft hide" id="b-scan"></span></button>
@@ -49,11 +51,13 @@
       <main id="view"></main>
     </section>
   </div>
-  <script src="renderer.js"></script>
+  <script src="crew-rank.js"></script>
+<script src="renderer.js"></script>
   <script src="crew-report.js"></script>
   <script src="materials.js"></script>
   <script src="chat.js"></script>
 <script src="geo-sectors.js"></script>
 <script src="crew-suggest.js"></script>
+<script src="dashboard.js"></script>
 </body>
 </html>

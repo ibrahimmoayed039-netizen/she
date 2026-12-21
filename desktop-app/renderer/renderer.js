@@ -1,6 +1,6 @@
 const STATUS = { new: 'بانتظار التحليل', routed: 'تم التوجيه', in_progress: 'قيد المعالجة', pending_review: 'بانتظار الاعتماد', resolved: 'تم الحل' };
 const PRI = { urgent: 'عاجلة', high: 'عالية', medium: 'متوسطة', low: 'منخفضة' };
-let tab = 'new', list = [], settings = {}, staff = [];
+let tab = 'dash', list = [], settings = {}, staff = [];
 
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -826,21 +826,9 @@ function sectorGroup(dept, sc, cards) {
 let sectorForm = { department: '', name: '', areas: '', msg: '' };
 const sectorsOf = (dept) => (settings.sectors || []).filter((x) => x.dept === dept);
 // القاطع الذي تنتمي إليه شكوى: يطابق اسم القاطع أو إحدى مناطقه في الفرع/العنوان/نص الشكوى
-// نقطة داخل مضلع (خوارزمية الشعاع): r = [[lat,lng],...]
-function inRing(lat, lng, r) {
-  let ins = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const yi = r[i][0], xi = r[i][1], yj = r[j][0], xj = r[j][1];
-    if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) ins = !ins;
-  }
-  return ins;
-}
-// القاطع الذي يقع موقع الشكوى داخل نطاقه المرسوم على الخريطة ('' إن لم يوجد)
-function sectorByGeo(c) {
-  if (typeof c.lat !== 'number' || typeof c.lng !== 'number') return '';
-  const hit = sectorsOf(c.department).find((x) => (x.polys || []).some((r) => r.length >= 3 && inRing(c.lat, c.lng, r)));
-  return hit ? hit.name : '';
-}
+// نقطة داخل مضلع وتحديد القاطع بالموقع: المنطق في crew-rank.js (مشترك مع الإسناد التلقائي)
+const inRing = (lat, lng, r) => CrewRank.inRing(lat, lng, r);
+function sectorByGeo(c) { return CrewRank.sectorByGeo(c, sectorsOf(c.department)); }
 function sectorOf(c) {
   // موقع الشكوى داخل نطاق مرسوم على الخريطة له الأولوية الأولى، ثم اختيار المواطن للحي، ثم مطابقة النص
   const geo = sectorByGeo(c);
@@ -2211,6 +2199,7 @@ function render() {
   v.replaceChildren();
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
   updateChrome();
+  if (tab === 'dash') return typeof renderDash === 'function' ? v.append(...renderDash()) : undefined;
   if (tab === 'settings') return v.append(...renderSettings(), passwordCard());
   if (tab === 'unassigned') return v.append(...renderUnassigned());
   if (tab === 'chat') return v.append(...renderChat());
@@ -2238,8 +2227,8 @@ function render() {
 document.getElementById('view').addEventListener('click', (e) => { if (e.target.tagName === 'IMG' && e.target.src) zoom(e.target.src); });
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.t; drill.col = null; drill.sec = null; rate.open = null; render(); }));
 window.api.onComplaints((d) => { list = d; if (tab === 'chat') updateChrome(); else if (tab !== 'settings' && tab !== 'manual' && tab !== 'scan') render(); });
-window.api.onDeptCrews((d) => { deptCrews = d; if (tab === 'crews' || tab === 'report' || tab === 'setup') render(); });
-window.api.onStaff((d) => { staff = d; if (tab === 'report' || tab === 'crews' || tab === 'setup') render(); });
+window.api.onDeptCrews((d) => { deptCrews = d; if (tab === 'crews' || tab === 'report' || tab === 'setup' || tab === 'dash') render(); });
+window.api.onStaff((d) => { staff = d; if (tab === 'report' || tab === 'crews' || tab === 'setup' || tab === 'dash') render(); });
 setInterval(() => { if (tab === 'crews') render(); }, 60000);
 window.api.onScan(scanOnItem);
 document.getElementById('logout').onclick = () => window.api.authLogout();

@@ -20,6 +20,7 @@ const store = new Store({
     auto: true,
     usePriority: true, // تحديد الأولوية تلقائياً (إن أُلغي تُوجَّه الشكاوى بلا أولوية)
     autoCrew: true, // إسناد تلقائي للشكوى إلى كادر متاح في نفس القسم
+    geoStrict: true, // شكوى موقعها داخل نطاق قاطع مرسوم على الخريطة: لا تُسنَد إلا لكادر ذلك القاطع (تنتظر إن كانوا مشغولين)
     departments: ['البلدية', 'المياه', 'المجاري', 'أخرى'],
     rules: '- شكاوى البلدية: كسر أو حفر أو فجوات أو تضرر الشارع والرصيف، وتراكم النفايات، والنظافة والإنارة العامة → البلدية.\n- شكاوى المياه: انقطاع الماء، ضعف الضخ، تلوث الماء، وكسر أنبوب ماء الشرب → المياه.\n- شكاوى المجاري: طفح المجاري، انسداد أو انكسار شبكة الصرف، وروائح المجاري → المجاري.\n- إذا اجتمع كسر في الشارع مع تسرب ماء أو مجاري، فاختر الجهة المسؤولة عن مصدر التسرب (المياه أو المجاري)، وإلا فالبلدية.\n- اختر «أخرى» فقط إذا لم تنطبق أي قاعدة.',
   },
@@ -113,7 +114,10 @@ async function addLog(id, by, action) {
 
 // ---------- الإسناد التلقائي للكادر المتاح ----------
 // بعد توجيه الشكوى لقسمها تُسنَد مباشرة إلى كادر ميداني متاح (ليس عنده شكوى غير منتهية) من نفس القسم،
-// الأعجل أولاً. إن لم يوجد كادر متاح تبقى لدى إدارة القسم، وتُسنَد تلقائياً عند فراغ أي كادر.
+// الأعجل أولاً، والكادر الأنسب أولاً: قاطع موقع الشكوى (نطاق الخريطة) ثم الحي، ثم الأقرب والأقل انشغالاً (CrewRank).
+// إن وقع موقعها داخل نطاق قاطع مرسوم وله كوادر فلا تُسنَد إلا لهم (geoStrict)؛ تنتظر إن كانوا مشغولين وتُسنَد عند فراغ أحدهم.
+// إن لم يوجد كادر متاح تبقى لدى إدارة القسم.
+const CrewRank = require('./renderer/crew-rank.js'); // ترتيب الكوادر المشترك مع الواجهة (اقتراح الكادر الأنسب)
 const PRI_W = { urgent: 0, high: 1, medium: 2, low: 3 };
 const PRI_NAME = { urgent: 'عاجلة', high: 'عالية', medium: 'متوسطة', low: 'منخفضة' };
 const assigning = new Set();
@@ -127,9 +131,12 @@ async function autoAssign(dept) {
     ]);
     const crews = ss.docs.map((d) => d.data())
       .filter((x) => x.role === 'crew' && x.disabled !== true && String(x.crew || '').trim())
-      .map((x) => ({ name: String(x.crew).trim(), areas: Array.isArray(x.areas) ? x.areas : [] }));
+      .map((x) => ({ name: String(x.crew).trim(), person: String(x.name || '').trim(), sector: String(x.sector || '').trim(), areas: Array.isArray(x.areas) ? x.areas : [] }));
     if (!crews.length) return;
     const all = cs.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const secs = (store.get('sectors') || []).filter((s) => s.dept === dept); // قواطع القسم ونطاقاتها المرسومة
+    // نسخة رقمية للترتيب (أحمال الكوادر وآخر مواقعهم)
+    const allN = all.map((c) => ({ id: c.id, status: c.status, crew: String(c.crew || '').trim(), lat: c.lat, lng: c.lng, crewMs: tms(c.crewAt), resolvedMs: tms(c.resolvedAt) || tms(c.updatedAt) }));
     // المشغول = له شكوى مُسندة غير منتهية
     const busyNames = new Set(all.filter((c) => String(c.crew || '').trim() && c.status !== 'resolved').map((c) => String(c.crew).trim()));
     let idle = crews.filter((k) => !busyNames.has(k.name));
@@ -139,10 +146,12 @@ async function autoAssign(dept) {
       .sort((a, b) => (store.get('usePriority') === false ? 0 : (PRI_W[a.priority] ?? 2) - (PRI_W[b.priority] ?? 2)) || tms(a.createdAt) - tms(b.createdAt));
     for (const c of queue) {
       if (!idle.length) break;
-      // يُفضَّل كادر حيّه/قاطعه يشمل حيّ الشكوى، ثم كادر بلا أحياء محددة، ثم أي كادر متاح
-      const m = c.area ? idle.filter((k) => k.areas.includes(c.area)) : [];
-      const free = idle.filter((k) => !k.areas.length);
-      const pick = (m[0] || free[0] || idle[0]);
+      // الأنسب أولاً: قاطع موقعها (نطاق الخريطة) ثم حيّها، ثم الأقل انشغالاً والأقرب
+      const geo = CrewRank.sectorByGeo(c, secs);
+      let cand = idle;
+      if (geo && store.get('geoStrict') !== false && crews.some((k) => k.sector === geo)) cand = idle.filter((k) => k.sector === geo);
+      if (!cand.length) continue; // كوادر قاطعها مشغولون: تنتظر حتى يفرغ أحدهم
+      const pick = CrewRank.rank(c, cand, allN, secs)[0];
       const ref = db.collection('complaints').doc(c.id);
       const ok = await db.runTransaction(async (t) => {
         const cur = (await t.get(ref)).data();
@@ -155,8 +164,9 @@ async function autoAssign(dept) {
       });
       if (!ok) continue;
       idle = idle.filter((k) => k.name !== pick.name);
-      addLog(c.id, 'النظام', `أُسندت تلقائياً إلى «${pick.name}» (كادر متاح)` + (c.priority ? ` — الأولوية ${PRI_NAME[c.priority]}` : ''));
-      log(`🤖 إسناد تلقائي: "${c.title || ''}" ← ${pick.name} (${dept})`);
+      const e = allN.find((x) => x.id === c.id); if (e) { e.crew = pick.name; e.status = 'in_progress'; e.crewMs = Date.now(); }
+      addLog(c.id, 'النظام', `أُسندت تلقائياً إلى «${pick.name}» (${pick.why.join(' • ')})` + (c.priority ? ` — الأولوية ${PRI_NAME[c.priority]}` : ''));
+      log(`🤖 إسناد تلقائي: "${c.title || ''}" ← ${pick.name} (${dept})` + (geo ? ` — حسب موقعها في «${geo}»` : ''));
     }
   } catch (e) { log('تعذّر الإسناد التلقائي: ' + e.message); }
   finally { assigning.delete(dept); }

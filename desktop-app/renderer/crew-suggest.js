@@ -1,16 +1,6 @@
 // ---------------- اقتراح الكادر الأنسب + الإسناد/التغيير من المدير ----------------
-// الترتيب: 1) تطابق القاطع/الحي مع موقع الشكوى  2) الأقل انشغالاً والأقرب (كل عمل مفتوح يعادل CS.loadKm كم).
-// «موقع الكادر» تقديري: موقع عمله الحالي، وإلا آخر عمل أنجزه، وإلا مركز نطاق قاطعه المرسوم (لا يوجد تتبع حي للكوادر).
-const CS = { loadKm: 2, unknownKm: 5 };
+// الحساب في crew-rank.js (مشترك مع الإسناد التلقائي في main.js).
 const csPick = {}; // اختيار المدير لكل شكوى (لئلا يضيع عند إعادة الرسم)
-
-function haversineKm(a, b) {
-  const R = 6371, rad = (x) => (x * Math.PI) / 180;
-  const dLa = rad(b[0] - a[0]), dLn = rad(b[1] - a[1]);
-  const x = Math.sin(dLa / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLn / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(x));
-}
-const hasLoc = (c) => typeof c.lat === 'number' && typeof c.lng === 'number';
 
 function csCrewsOf(dept) {
   const out = new Map();
@@ -20,37 +10,10 @@ function csCrewsOf(dept) {
   return [...out.values()];
 }
 
-function csCrewPoint(k, dept) {
-  const mine = list.filter((c) => c.department === dept && c.crew === k.name && hasLoc(c));
-  const open = mine.filter((c) => c.status !== 'resolved').sort((a, b) => (b.crewMs || 0) - (a.crewMs || 0))[0];
-  if (open) return { p: [open.lat, open.lng], kind: 'عمله الحالي' };
-  const done = mine.filter((c) => c.status === 'resolved').sort((a, b) => (b.resolvedMs || 0) - (a.resolvedMs || 0))[0];
-  if (done) return { p: [done.lat, done.lng], kind: 'آخر عمل أنجزه' };
-  const sec = k.sector && sectorsOf(dept).find((x) => x.name === k.sector);
-  const ring = sec && (sec.polys || [])[0];
-  if (ring && ring.length) return { p: [ring.reduce((a, q) => a + q[0], 0) / ring.length, ring.reduce((a, q) => a + q[1], 0) / ring.length], kind: 'مركز قاطعه' };
-  return null;
-}
-
-// كوادر قسم الشكوى مرتبة من الأنسب إلى الأقل
+// كوادر قسم الشكوى مرتبة من الأنسب إلى الأقل (نفس ترتيب الإسناد التلقائي)
 function suggestCrews(c) {
   const dept = c.department;
-  const geo = sectorByGeo(c);
-  const known = !!(geo || c.area);
-  const rows = csCrewsOf(dept).map((k) => {
-    const open = list.filter((x) => x.department === dept && x.crew === k.name && x.status !== 'resolved').length;
-    let group = 1, why = [];
-    if (known) {
-      const match = geo ? k.sector === geo : k.areas.includes(c.area);
-      if (match) { group = 0; why.push(geo ? 'نفس القاطع (حسب الموقع)' : 'يشمل حي الشكوى'); }
-      else if (k.sector || k.areas.length) group = 2;
-    }
-    why.push(open ? 'عنده ' + open + ' ' + (open === 1 ? 'عمل' : 'أعمال') : 'متاح الآن');
-    let km = null;
-    if (hasLoc(c)) { const pt = csCrewPoint(k, dept); if (pt) { km = haversineKm([c.lat, c.lng], pt.p); why.push('يبعد ~' + km.toFixed(1) + ' كم (' + pt.kind + ')'); } else why.push('موقعه غير معروف'); }
-    return { ...k, open, km, group, why, score: open * CS.loadKm + (km === null ? CS.unknownKm : km) };
-  });
-  return rows.sort((a, b) => a.group - b.group || a.score - b.score || a.name.localeCompare(b.name, 'ar'));
+  return CrewRank.rank(c, csCrewsOf(dept), list.filter((x) => x.department === dept), sectorsOf(dept));
 }
 
 function crewAssignBox(c) {
