@@ -86,7 +86,7 @@ async function openSectorMap(dept, secName) {
     if (drawing && draft.length >= 3) { rings.push(draft); draft = []; drawing = false; }
     close();
     await saveSectors((settings.sectors || []).map((x) => (x.dept === dept && x.name === secName ? { ...x, polys: rings } : x)),
-      rings.length ? 'حُفظ نطاق القاطع «' + secName + '» (' + rings.length + ' مضلع)' : 'أُزيل نطاق القاطع «' + secName + '»');
+      rings.length ? 'حُفظ نطاق القاطع «' + secName + '» (' + rings.length + ' مضلع)' : 'أُزيل نطاق القاطع «' + secName + '»', dept);
   };
 
   ov.append(h('div', { class: 'gm-box' },

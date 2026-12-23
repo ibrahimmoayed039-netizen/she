@@ -535,3 +535,10 @@ button.act.on{background:linear-gradient(180deg,#f59e0b,#c2410c);box-shadow:0 4p
 .bsec>strong{font-size:28px}
 .bsec:disabled{opacity:.5;cursor:default}
 .bjobs{display:flex;flex-direction:column;gap:10px}
+
+/* ---- كل مسطرة تمرير بجانب محتواها ---- */
+html,body{overflow:hidden}
+.app{height:100vh;min-height:0}
+.content{height:100vh;overflow-y:auto}          /* مسطرة الصفحة: أقصى اليسار */
+.side{direction:ltr}                            /* مسطرة القائمة: أقصى اليمين */
+.side>*{direction:rtl;flex-shrink:0}

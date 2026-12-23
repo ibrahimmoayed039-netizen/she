@@ -340,6 +340,7 @@ function renderSettings() {
             departments: depts.value.split('\n').map((s) => s.trim()).filter(Boolean),
           };
           await window.api.setSettings(settings);
+          settings = await window.api.getSettings();
           await window.api.connect();
         },
       }, 'حفظ وإعادة الاتصال')),
@@ -355,6 +356,7 @@ function lateCard() {
   const save = async (lateH) => {
     settings = { ...settings, lateHours: lateH };
     await window.api.setSettings(settings);
+    settings = await window.api.getSettings();
     inputs.forEach(([k, el]) => { el.value = String(lateHours(k)); });
     st.textContent = '✅ حُفظت المهل';
   };
@@ -495,7 +497,7 @@ function renderCrews() {
 const pager = { size: 20, page: {}, sig: {} };
 const PAGE_SIZES = [10, 20, 50, 100];
 function pagerBar(key, total, pages, p, start, shown) {
-  const go = (n) => { pager.page[key] = n; render(); document.getElementById('view').scrollTop = 0; window.scrollTo(0, 0); };
+  const go = (n) => { pager.page[key] = n; render(); document.querySelector('.content').scrollTop = 0; };
   const nums = [];
   for (let i = Math.max(1, p - 3); i <= Math.min(pages, p + 3); i++) nums.push(i);
   return h('div', { class: 'card bar pager' },
@@ -790,23 +792,27 @@ function areaPicker(dept, sector, selected, onChange) {
     ...sec.areas.map(box));
 }
 // حفظ قائمة القواطع في الإعدادات
-async function saveSectors(list2, okText) {
-  settings = { ...settings, sectors: list2 };
+// dept: القسم الذي جرى منه التعديل، وتُنسخ قواطعه كما هي إلى كل الأقسام
+async function saveSectors(list2, okText, dept) {
+  const master = list2.filter((x) => x.dept === dept);
+  const depts = settings.departments || [];
+  settings = { ...settings, sectors: depts.flatMap((d) => master.map((x) => ({ ...x, dept: d }))) };
   await window.api.setSettings(settings);
+  settings = await window.api.getSettings();
   sectorForm.msg = '✅ ' + okText; render();
 }
 // حذف قاطع كامل بمناطقه؛ حسابات الكوادر التابعة له تنتقل إلى «بدون قاطع» ولا تُحذف
 async function deleteSector(dept, name) {
-  const n = staff.filter((s) => s.role === 'crew' && (s.sector || '') === name && s.departments.includes(dept)).length;
-  if (!(await askConfirm('حذف القاطع «' + name + '» ومناطقه من ' + dept + '؟' + (n ? '\nستنتقل ' + n + ' حساب كادر إلى «بدون قاطع».' : '') + '\n(لا يحذف الحسابات ولا الشكاوى)'))) return;
-  if (n) { const r = await window.api.clearSector(dept, name); if (!r.ok) { sectorForm.msg = '❌ ' + r.error; return render(); } }
-  await saveSectors((settings.sectors || []).filter((y) => !(y.dept === dept && y.name === name)), 'تم حذف القاطع');
+  const n = staff.filter((s) => s.role === 'crew' && (s.sector || '') === name).length;
+  if (!(await askConfirm('حذف القاطع «' + name + '» ومناطقه من كل الأقسام؟' + (n ? '\nستنتقل ' + n + ' حساب كادر إلى «بدون قاطع».' : '') + '\n(لا يحذف الحسابات ولا الشكاوى)'))) return;
+  for (const d of (n ? settings.departments || [] : [])) { const r = await window.api.clearSector(d, name); if (!r.ok) { sectorForm.msg = '❌ ' + r.error; return render(); } }
+  await saveSectors((settings.sectors || []).filter((y) => !(y.dept === dept && y.name === name)), 'تم حذف القاطع', dept);
 }
 // حذف منطقة واحدة من قاطع
 async function removeArea(dept, name, area) {
-  if (!(await askConfirm('حذف المنطقة «' + area + '» من القاطع «' + name + '»؟'))) return;
-  await window.api.removeAreaFromCrews(dept, name, area);
-  await saveSectors((settings.sectors || []).map((y) => (y.dept === dept && y.name === name ? { ...y, areas: y.areas.filter((a) => a !== area) } : y)), 'تم حذف المنطقة');
+  if (!(await askConfirm('حذف المنطقة «' + area + '» من القاطع «' + name + '» في كل الأقسام؟'))) return;
+  for (const d of settings.departments || []) await window.api.removeAreaFromCrews(d, name, area);
+  await saveSectors((settings.sectors || []).map((y) => (y.dept === dept && y.name === name ? { ...y, areas: y.areas.filter((a) => a !== area) } : y)), 'تم حذف المنطقة', dept);
 }
 // شارة منطقة قابلة للحذف
 const areaChip = (dept, name, a) => h('span', { class: 'area' }, a + (() => { const n = staff.filter((s) => s.role === 'crew' && (s.sector || '') === name && s.departments.includes(dept) && (s.areas || []).includes(a)).length; return n ? ' (' + n + ' كادر)' : ''; })() + ' ',
@@ -878,10 +884,11 @@ function sectorManager() {
     const rest = (settings.sectors || []).filter((x) => !(x.dept === d && x.name === name));
     const old = (settings.sectors || []).find((x) => x.dept === d && x.name === name);
     f.name = ''; f.areas = '';
-    await saveSectors([...rest, { dept: d, name, areas: [...new Set([...(old ? old.areas : []), ...areas])] }], 'تم حفظ القاطع «' + name + '»');
+    await saveSectors([...rest, { dept: d, name, areas: [...new Set([...(old ? old.areas : []), ...areas])] }], 'تم حفظ القاطع «' + name + '»', d);
   }
   const crewsIn = (name) => staff.filter((s) => s.role === 'crew' && (s.sector || '') === name && s.departments.includes(d)).length;
   return h('div', { class: 'card' },
+    h('p', { class: 'small' }, 'ℹ️ القواطع والمناطق مشتركة بين كل الأقسام: أي إضافة أو حذف هنا تشملها جميعاً.'),
     h('h3', {}, '🗺 القواطع والمناطق — ' + (d || '-')),
     h('div', { class: 'panel' },
       h('b', {}, '➕ إضافة قاطع جديد إلى «' + (d || '-') + '»'),
@@ -901,7 +908,7 @@ function sectorManager() {
             if (e.key !== 'Enter') return; e.preventDefault();
             const v = e.target.value.split(/[،,;؛]/).map((z) => z.trim()).filter(Boolean); if (!v.length) return;
             focusSec = x.name;
-            await saveSectors((settings.sectors || []).map((y) => (y.dept === d && y.name === x.name ? { ...y, areas: [...new Set([...y.areas, ...v])] } : y)), 'أُضيفت المنطقة إلى «' + x.name + '»');
+            await saveSectors((settings.sectors || []).map((y) => (y.dept === d && y.name === x.name ? { ...y, areas: [...new Set([...y.areas, ...v])] } : y)), 'أُضيفت المنطقة إلى «' + x.name + '»', d);
           } });
           if (focusSec === x.name) setTimeout(() => { inp.focus(); focusSec = ''; }, 0);
           return inp;
@@ -2226,7 +2233,7 @@ function render() {
 
 document.getElementById('view').addEventListener('click', (e) => { if (e.target.tagName === 'IMG' && e.target.src) zoom(e.target.src); });
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.t; drill.col = null; drill.sec = null; rate.open = null; render(); }));
-window.api.onComplaints((d) => { list = d; if (tab === 'chat') updateChrome(); else if (tab !== 'settings' && tab !== 'manual' && tab !== 'scan') render(); });
+window.api.onComplaints((d) => { list = d; if (tab === 'chat') { updateChrome(); if (typeof dashFillOv === 'function') dashFillOv(); } else if (tab !== 'settings' && tab !== 'manual' && tab !== 'scan') render(); });
 window.api.onDeptCrews((d) => { deptCrews = d; if (tab === 'crews' || tab === 'report' || tab === 'setup' || tab === 'dash') render(); });
 window.api.onStaff((d) => { staff = d; if (tab === 'report' || tab === 'crews' || tab === 'setup' || tab === 'dash') render(); });
 setInterval(() => { if (tab === 'crews') render(); }, 60000);

@@ -1,7 +1,7 @@
 // ---------------- محادثة الشكاوى: التكرار ومدة الحل بمساعدة الذكاء الاصطناعي ----------------
 // البرنامج يحسب الأرقام بنفسه (دقيقة وثابتة) ثم يرسل الملخص مع السؤال للنموذج ليحلل ويجيب،
 // فلا يخمّن النموذج الأرقام. يعمل مع Claude أو النموذج المحلي أو الهجين حسب الإعدادات.
-const chat = { msgs: [], busy: false, draft: '', err: '', period: 'all' };
+const chat = { msgs: [], busy: false, draft: '', err: '', period: 'all', id: null, saved: [], showSaved: false, q: '', del: null, scroll: 0 };
 const CHAT_PERIODS = { all: ['كل الفترات', 0], d30: ['آخر 30 يوماً', 30], d90: ['آخر 90 يوماً', 90], d365: ['آخر سنة', 365] };
 const CHAT_QS = [
   'ما أكثر الشكاوى تكراراً وما عددها؟',
@@ -94,11 +94,11 @@ function chDigest(cs, now, cloud) {
   if (months.length > 1) { out.push('', '## عدد الشكاوى شهرياً'); months.forEach(([k, v]) => out.push(`- ${k}: ${v.length} (منجزة ${v.filter((c) => c.status === 'resolved').length})`)); }
 
   const lines = [...cs].sort((a, b) => b.createdMs - a.createdMs).slice(0, cloud ? 150 : 40);
-  out.push('', `## أحدث ${lines.length} شكوى (التاريخ | القسم | المنطقة | العنوان | الحالة | مدة الحل)`);
-  lines.forEach((c) => {
+  out.push('', `## أحدث ${lines.length} شكوى (الرقم | التاريخ | القسم | المنطقة | العنوان | الحالة | مدة الحل)`);
+  lines.forEach((c, n) => {
     const i = jobInfo(c, now);
     const t = String(c.title || c.aiSummary || c.text || '').replace(/\s+/g, ' ').slice(0, 70);
-    out.push([new Date(c.createdMs).toISOString().slice(0, 10), c.department || '؟', c.area || c.sector || c.branch || '-', t, STATUS[c.status] || c.status,
+    out.push(['#' + (n + 1), new Date(c.createdMs).toISOString().slice(0, 10), c.department || '؟', c.area || c.sector || c.branch || '-', t, STATUS[c.status] || c.status,
       c.status === 'resolved' && i.dur !== null ? fmtD(i.dur) : c.status === 'new' ? '-' : 'مفتوحة منذ ' + fmtD(i.age || 0)].join(' | '));
   });
   if (days && !cs.length) out.push('لا توجد شكاوى في هذه الفترة.');
@@ -107,12 +107,115 @@ function chDigest(cs, now, cloud) {
   return out.join('\n');
 }
 
+// ---- أسماء الشكاوى داخل الإجابة (روابط تفتح الشكوى) ----
+const CH_REF = /\[\[\s*[#ش]?\s*(\d+)\s*\|([^\]\n]*)\]\]|\[\s*[#ش]\s*(\d+)\s*\]/g;
+const chName = (c) => String(c.title || c.aiSummary || c.text || 'شكوى').replace(/\s+/g, ' ').trim().slice(0, 70);
+
+// أرقام الأسطر في الملخص ← معرّفات الشكاوى (نفس ترتيب chDigest)
+function chRefs(cs) {
+  return [...cs].sort((a, b) => b.createdMs - a.createdMs).slice(0, 150).map((c) => c.id);
+}
+// الروابط التي وردت في الإجابة تُحفظ بمعرّف الشكوى حتى تبقى صحيحة لاحقاً
+function chLinksOf(text, ids) {
+  const out = {};
+  for (const m of text.matchAll(CH_REF)) { const n = m[1] || m[3]; if (ids[n - 1]) out[n] = ids[n - 1]; }
+  return out;
+}
+// النص بلا رموز الروابط (يُرسل للنموذج ضمن تاريخ المحادثة)
+const chPlain = (m) => m.content.replace(CH_REF, (all, n, name, bare) => {
+  if (name) return name;
+  const c = list.find((x) => x.id === (m.links || {})[bare]);
+  return c ? chName(c) : '';
+});
+
+function chOpen(ids) {
+  const found = ids.map((id) => list.find((c) => c.id === id)).filter(Boolean);
+  if (!found.length) return chToast('هذه الشكوى لم تعد موجودة');
+  if (found.length === 1) return dashOpen(found[0]);
+  // أكثر من شكوى بنفس الاسم: يختار المدير
+  const close = () => el.remove();
+  const el = h('div', { class: 'gm-ov', onclick: (e) => { if (e.target === el) close(); } },
+    h('div', { class: 'gm-box' },
+      h('div', { class: 'gm-head' }, h('b', {}, 'توجد ' + found.length + ' شكاوى بهذا الاسم'), h('button', { class: 'act', onclick: close }, '✖ إغلاق')),
+      h('div', { class: 'chat-pick' }, ...found.sort((a, b) => b.createdMs - a.createdMs).map((c) => h('button', { class: 'chip chat-q', onclick: () => { close(); dashOpen(c); } },
+        [chName(c), c.area || c.sector, c.department, c.createdMs ? fmtT(c.createdMs) : '', STATUS[c.status]].filter(Boolean).join(' • '))))));
+  document.body.append(el);
+}
+function chToast(t) {
+  const el = h('div', { class: 'chat-toast' }, t);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 2500);
+}
+const chLink = (label, ids) => h('button', { class: 'chat-link', title: 'فتح الشكوى', onclick: () => chOpen(ids) }, label);
+
+// احتياط: إن ذكر النموذج عنوان شكوى دون الرمز
+function chByTitle(text) {
+  const map = new Map();
+  list.forEach((c) => { const t = String(c.title || '').trim(); if (t.length >= 8) { if (!map.has(t)) map.set(t, []); map.get(t).push(c.id); } });
+  const titles = [...map.keys()].filter((t) => text.includes(t)).sort((a, b) => b.length - a.length);
+  if (!titles.length) return [text];
+  const re = new RegExp('(' + titles.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
+  return text.split(re).map((part) => (map.has(part) ? chLink(part, map.get(part)) : part));
+}
+function chRich(m) {
+  if (m.role !== 'assistant') return [m.content];
+  const out = [];
+  let last = 0;
+  for (const x of m.content.matchAll(CH_REF)) {
+    out.push(...chByTitle(m.content.slice(last, x.index)));
+    last = x.index + x[0].length;
+    const n = x[1] || x[3], id = (m.links || {})[n];
+    const c = id && list.find((y) => y.id === id);
+    const label = (x[2] || '').trim() || (c ? chName(c) : '');
+    if (id) out.push(chLink(label || 'الشكوى', [id])); else out.push(...chByTitle(label));
+  }
+  out.push(...chByTitle(m.content.slice(last)));
+  return out;
+}
+
+// ---- المحادثات المحفوظة ----
+function chTake(r) {
+  if (r && r.ok) chat.saved = r.chats;
+  else chat.err = 'تعذّر حفظ/قراءة المحادثات: ' + ((r && r.error) || '');
+}
+async function chSave() {
+  if (!chat.id) chat.id = 'c' + Date.now();
+  const first = chat.msgs.find((m) => m.role === 'user');
+  chTake(await window.api.chatsSave({ id: chat.id, title: first.content.slice(0, 80), updated: Date.now(), period: chat.period, msgs: chat.msgs }));
+}
+function chNew() { Object.assign(chat, { id: null, msgs: [], err: '', draft: '', scroll: 0 }); render(); }
+function chLoad(s) {
+  Object.assign(chat, { id: s.id, msgs: s.msgs.map((m) => ({ ...m })), period: CHAT_PERIODS[s.period] ? s.period : 'all', err: '', draft: '', showSaved: false });
+  chatPaint();
+}
+async function chDelete(id) {
+  if (chat.del !== id) { chat.del = id; return render(); } // الضغطة الثانية تؤكد الحذف
+  chat.del = null;
+  chTake(await window.api.chatsDelete(id));
+  if (chat.id === id) chNew(); else render();
+}
+function chSavedCard() {
+  const rows = chat.saved.map((s) => {
+    const row = h('div', { class: 'chat-srow' + (s.id === chat.id ? ' on' : '') },
+      h('button', { class: 'chat-stitle', disabled: chat.busy, onclick: () => chLoad(s) },
+        h('b', {}, s.title),
+        h('span', { class: 'small' }, fmtT(s.updated) + ' • ' + s.msgs.filter((m) => m.role === 'user').length + ' سؤال')),
+      h('button', { class: 'act org-btn', disabled: chat.busy, onclick: () => chDelete(s.id) }, chat.del === s.id ? '⚠️ تأكيد الحذف' : '🗑 حذف'));
+    row.dataset.q = chNorm(s.msgs.map((m) => m.content).join(' '));
+    return row;
+  });
+  const filter = () => rows.forEach((r) => { r.hidden = !r.dataset.q.includes(chNorm(chat.q)); });
+  const search = h('input', { type: 'text', placeholder: 'بحث في المحادثات...', value: chat.q });
+  search.addEventListener('input', () => { chat.q = search.value; filter(); });
+  filter();
+  return h('div', { class: 'card chat-saved' }, chat.saved.length ? [search, h('div', { class: 'chat-slist' }, ...rows)] : h('p', { class: 'small' }, 'لا توجد محادثات محفوظة بعد. تُحفظ المحادثة تلقائياً بعد أول إجابة.'));
+}
+
 // ---- الواجهة ----
 function chatPaint() {
   if (tab !== 'chat') return;
+  chat.scroll = 1e9;
   render();
-  const lg = document.getElementById('chat-log');
-  if (lg) lg.scrollTop = lg.scrollHeight;
   const inp = document.getElementById('chat-in');
   if (inp && !chat.busy) inp.focus();
 }
@@ -131,11 +234,16 @@ async function chatSend(text) {
       await matForecastEnsure();
     }
     const cs = chScope(), now = Date.now();
-    r = await window.api.chatAsk(chat.msgs.map(({ role, content }) => ({ role, content })), chDigest(cs, now, true), chDigest(cs, now, false));
+    const ids = chRefs(cs);
+    r = await window.api.chatAsk(chat.msgs.map((m) => ({ role: m.role, content: m.role === 'assistant' ? chPlain(m) : m.content })), chDigest(cs, now, true), chDigest(cs, now, false));
+    if (r && r.ok) r.links = chLinksOf(r.text, ids);
   } catch (e) { r = { ok: false, error: e.message || String(e) }; }
-  chat.busy = false;
-  if (r && r.ok) chat.msgs.push({ role: 'assistant', content: r.text, via: r.via });
-  else { chat.msgs.pop(); chat.draft = text; chat.err = (r && r.error) || 'تعذّر الحصول على رد'; }
+  if (r && r.ok) {
+    chat.msgs.push({ role: 'assistant', content: r.text, via: r.via, links: r.links });
+    try { await chSave(); } catch (e) { chat.err = 'تعذّر حفظ المحادثة: ' + e.message; }
+    chat.busy = false;
+  }
+  else { chat.busy = false; chat.msgs.pop(); chat.draft = text; chat.err = (r && r.error) || 'تعذّر الحصول على رد'; }
   chatPaint();
 }
 
@@ -155,7 +263,7 @@ function renderChat() {
   const now = Date.now(), cs = chScope();
   const bubbles = chat.msgs.map((m) => h('div', { class: 'chat-msg ' + (m.role === 'user' ? 'me' : 'ai') },
     h('div', { class: 'chat-who' }, m.role === 'user' ? '🧑‍💼 أنت' : '🤖 المساعد' + (m.via ? ' (' + m.via + ')' : '')),
-    h('div', { class: 'chat-txt' }, m.content)));
+    h('div', { class: 'chat-txt' }, ...chRich(m))));
   if (chat.busy) bubbles.push(h('div', { class: 'chat-msg ai wait' }, h('div', { class: 'chat-txt' }, '⏳ جارٍ التحليل...')));
   if (!chat.msgs.length) bubbles.push(h('div', { class: 'chat-hello' },
     h('b', {}, '👋 اسألني عن الشكاوى المتكررة ومدة حلها'),
@@ -165,17 +273,25 @@ function renderChat() {
   input.addEventListener('input', () => { chat.draft = input.value; });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); chatSend(input.value); } });
 
+  const log = h('div', { id: 'chat-log', class: 'chat-log' }, ...bubbles);
+  const keep = chat.scroll;
+  setTimeout(() => { log.scrollTop = keep; log.addEventListener('scroll', () => { chat.scroll = log.scrollTop; }); });
+
   return [
     h('div', { class: 'card bar' },
       field('الفترة', sel(Object.entries(CHAT_PERIODS).map(([k, x]) => [k, x[0]]), chat.period, (val) => { chat.period = val; render(); })),
       h('span', { class: 'small' }, 'مصدر الإجابة: ' + ({ claude: 'Claude (سحابي)', local: 'نموذج محلي', hybrid: 'هجين' }[settings.provider || 'claude'] || 'Claude')),
-      h('button', { class: 'act org-btn', disabled: chat.busy || !chat.msgs.length, onclick: () => { chat.msgs = []; chat.err = ''; chat.draft = ''; render(); } }, '🗑 محادثة جديدة')),
+      h('button', { class: 'act org-btn', disabled: chat.busy || !chat.msgs.length, onclick: chNew }, '➕ محادثة جديدة'),
+      h('button', { class: 'act org-btn', onclick: () => { chat.showSaved = !chat.showSaved; chat.del = null; render(); } }, '🗂 المحادثات المحفوظة (' + chat.saved.length + ')')),
+    chat.showSaved ? chSavedCard() : '',
     chatSummary(cs, now),
     h('div', { class: 'card chat-box' },
-      h('div', { id: 'chat-log', class: 'chat-log' }, ...bubbles),
+      log,
       chat.err ? h('div', { class: 'chat-err' }, '⚠️ ' + chat.err) : '',
       h('div', { class: 'chat-qs' }, ...CHAT_QS.map((q) => h('button', { class: 'chip chat-q', disabled: chat.busy, onclick: () => chatSend(q) }, q))),
       h('div', { class: 'chat-row' }, input,
         h('button', { class: 'act', disabled: chat.busy, onclick: () => chatSend(input.value) }, '📤 إرسال'))),
   ];
 }
+
+window.api.chatsList().then((r) => { chTake(r); if (tab === 'chat') render(); });

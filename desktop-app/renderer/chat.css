@@ -19,3 +19,11 @@ button.chat-q:disabled{opacity:.5;cursor:default}
 .chat-row{display:flex;gap:10px;align-items:flex-end}
 .chat-in{height:58px;min-height:58px;max-height:160px;flex:1}
 .chat-row>button.act{height:46px;margin:0}
+button.chat-link{display:inline;font:inherit;font-weight:700;background:none;border:0;padding:0;margin:0;color:#3b82f6;text-decoration:underline;cursor:pointer;box-shadow:none;text-align:start;white-space:normal}
+.chat-slist{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto;margin-top:8px}
+.chat-srow{display:flex;gap:10px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:6px 10px}
+.chat-srow[hidden]{display:none}
+.chat-srow.on{background:var(--info-bg)}
+button.chat-stitle{flex:1;display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:start;font:inherit;color:var(--text);background:none;border:0;box-shadow:none;cursor:pointer;margin:0;padding:2px}
+.chat-pick{display:flex;flex-direction:column;gap:8px;padding:12px;overflow-y:auto}
+.chat-toast{position:fixed;bottom:24px;left:24px;z-index:3000;background:var(--danger-bg);color:var(--danger);padding:10px 16px;border-radius:12px}
