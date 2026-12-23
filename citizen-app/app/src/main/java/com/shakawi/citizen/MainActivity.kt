@@ -33,6 +33,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.FileProvider
+import android.graphics.Matrix
+import android.media.ExifInterface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,7 +124,19 @@ fun compressImage(ctx: Context, uri: Uri): String {
     val scale = minOf(1f, 900f / maxOf(bmp.width, bmp.height))
     val scaled = Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
     val out = ByteArrayOutputStream()
-    scaled.compress(Bitmap.CompressFormat.JPEG, 70, out)
+    val degrees = try {
+        ctx.contentResolver.openInputStream(uri)?.use {
+            when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } ?: 0f
+    } catch (e: Exception) { 0f }
+    val upright = if (degrees == 0f) scaled else
+        Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, Matrix().apply { postRotate(degrees) }, true)
+    upright.compress(Bitmap.CompressFormat.JPEG, 70, out)
     return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
 }
 
@@ -245,19 +261,19 @@ fun App() {
 fun NewTab(onSent: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var title by remember { mutableStateOf("") }
-    var text by remember { mutableStateOf("") }
-    var img by remember { mutableStateOf<Uri?>(null) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
+    var img by rememberSaveable { mutableStateOf<Uri?>(null) }
     var voiceFile by remember { mutableStateOf<java.io.File?>(null) }
     var voiceSec by remember { mutableIntStateOf(0) }
     var voiceRec by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     // أنواع الشكاوى (الأقسام) من برنامج الحاسوب، لتوجيه أدق وأسرع
     var cats by remember { mutableStateOf<List<String>>(emptyList()) }
-    var category by remember { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("") }
     // الأحياء: (القسم، القاطع، المنطقة) من برنامج الحاسوب، فيختار المواطن حيّه بدل أن يخمّنه البرنامج من النص
     var areaOpts by remember { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) }
-    var area by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var area by rememberSaveable { mutableStateOf<Triple<String, String, String>?>(null) }
     LaunchedEffect(Unit) {
         try {
             val ac = FirebaseFirestore.getInstance().collection("config").document("areas").get().await()
@@ -276,9 +292,24 @@ fun NewTab(onSent: () -> Unit) {
             cats = (dc.get("list") as? List<*>)?.mapNotNull { (it as? String)?.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
         } catch (e: Exception) { }
     }
-    var loc by remember { mutableStateOf<Location?>(null) }
+    var loc by rememberSaveable { mutableStateOf<Location?>(null) }
     var locBusy by remember { mutableStateOf(false) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { img = it }
+    // إلغاء الاختيار أو التصوير لا يمسح الصورة المرفقة سابقاً
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) img = it }
+    // محفوظ حتى لو أعاد النظام إنشاء الشاشة أثناء فتح الكاميرا
+    var shotUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) img = shotUri }
+    fun takePhoto() {
+        try {
+            val dir = java.io.File(ctx.cacheDir, "shots").apply { mkdirs() }
+            val file = java.io.File(dir, "shot_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+            shotUri = uri
+            camera.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(ctx, "تعذر فتح الكاميرا", Toast.LENGTH_LONG).show()
+        }
+    }
     fun fetchLoc() {
         scope.launch {
             locBusy = true
@@ -327,8 +358,21 @@ fun NewTab(onSent: () -> Unit) {
             }
         }
         if (!areaOk) Alert("اختر الحي / المنطقة لإرسال الشكوى")
+        GhostButton(onClick = { takePhoto() }, modifier = Modifier.fillMaxWidth()) {
+            Text("📷 التقاط صورة حية")
+        }
         GhostButton(onClick = { pick.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (img == null) "📷 إرفاق صورة" else "📷 تم اختيار صورة ✓ (تغيير)")
+            Text("🖼️ رفع صورة من الهاتف")
+        }
+        img?.let { uri ->
+            val preview = remember(uri) {
+                try {
+                    val bytes = Base64.decode(compressImage(ctx, uri), Base64.NO_WRAP)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                } catch (e: Exception) { null }
+            }
+            preview?.let { Image(it, "الصورة المرفقة", Modifier.fillMaxWidth().height(200.dp)) }
+            GhostButton(onClick = { img = null }, modifier = Modifier.fillMaxWidth()) { Text("✖ حذف الصورة") }
         }
         GhostButton(
             enabled = !locBusy, modifier = Modifier.fillMaxWidth(),
