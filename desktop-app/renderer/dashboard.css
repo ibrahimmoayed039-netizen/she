@@ -78,3 +78,13 @@ body.tv .dash-map{height:62vh}
 .dc-fl{margin-bottom:8px}
 .dc-chip.btn{border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-family:inherit}
 .dc-chip.btn.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+/* عناصر قابلة للضغط */
+.dk-click,.dc-click,.dc-chart circle,.dc-seg{cursor:pointer}
+.dk-click:hover,.dc-crew.dc-click:hover{transform:translateY(-2px);filter:brightness(1.04)}
+.dc-bar.dc-click:hover,.dc-legend li.dc-click:hover{color:var(--primary)}
+.dc-chip.pick{border:1px solid transparent;font-family:inherit;cursor:pointer;margin:0}
+.dc-chip.pick.on{border-color:currentColor;box-shadow:0 0 0 2px currentColor}
+.dc-rows{display:flex;flex-direction:column;gap:8px}
+button.dc-row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;flex:0 0 auto;text-align:start;font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:9px 11px;cursor:pointer;margin:0}
+button.dc-row small{color:var(--muted)}

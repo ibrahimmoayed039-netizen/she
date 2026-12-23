@@ -295,9 +295,9 @@ function renderSettings() {
   const ollamaModel = h('input', { type: 'text', class: 'mask', value: settings.ollamaModel || '' });
   const embedModel = h('input', { type: 'text', class: 'mask', value: settings.embedModel || 'bge-m3' });
   const localImages = h('input', { type: 'checkbox', checked: !!settings.localImages });
-  const sttUrl = h('input', { type: 'text', class: 'mask', value: settings.sttUrl || 'https://api.openai.com/v1/audio/transcriptions' });
+  const sttUrl = h('input', { type: 'text', class: 'mask', value: settings.sttUrl || 'https://api.groq.com/openai/v1/audio/transcriptions' });
   const sttKey = h('input', { type: 'password', class: 'sec', value: settings.sttKey || '' });
-  const sttModel = h('input', { type: 'text', class: 'mask', value: settings.sttModel || 'whisper-1' });
+  const sttModel = h('input', { type: 'text', class: 'mask', value: settings.sttModel || 'whisper-large-v3' });
   const rules = h('textarea', { class: 'mask', value: settings.rules || '', rows: 8 });
   const key = h('input', { type: 'password', class: 'sec', value: settings.apiKey || '' });
   const model = h('input', { type: 'text', class: 'mask', value: settings.model || '' });
@@ -1031,6 +1031,9 @@ function crewLabel(c) {
   return c.crew + (a && a.name ? ' (' + a.name + ')' : '');
 }
 // أسماء كوادر القسم المُضافة في «كوادر الأقسام»
+// توحيد أسماء الأحياء للإحصاء: «حي العربي» و«العربي» حي واحد (البيانات الأصلية لا تتغير)
+const areaName = (a) => String(a || '').replace(/\s+/g, ' ').trim().replace(/^حي (?=\S)/, '');
+const areaKey = (a) => areaName(a).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 function deptCrewNames(dept) {
   return [...new Set([
     ...deptCrews.filter((x) => x.dept === dept).flatMap((x) => x.crews),
@@ -1808,7 +1811,7 @@ function renderDrill(now) {
 
   const mine = jobs.filter((x) => x.key === drill.sec);
   const uniq = (f) => [...new Set(mine.map(f))].sort((a, b) => a.localeCompare(b, 'ar'));
-  const areaOf = (x) => x.c.area || 'بدون منطقة';
+  const areaOf = (x) => areaName(x.c.area) || 'بدون منطقة';
   const crews = uniq((x) => crewTitle(x.c)), areas = uniq(areaOf);
   // إن تغيّرت البيانات واختفى الخيار المحدد نعود إلى «الكل»
   if (!crews.includes(drill.crew)) drill.crew = '';
@@ -1915,7 +1918,7 @@ const UNA_SORTS = {
   priority: ['الأولوية', (a, b) => (PRI_RANK[a.c.priority] ?? 2) - (PRI_RANK[b.c.priority] ?? 2) || b.i.age - a.i.age],
 };
 const isUnassigned = (c) => !!c.department && !c.crew && ['routed', 'in_progress'].includes(c.status);
-const unaArea = (x) => x.c.area || 'بدون منطقة';
+const unaArea = (x) => areaName(x.c.area) || 'بدون منطقة';
 
 function renderUnassigned() {
   const now = Date.now();

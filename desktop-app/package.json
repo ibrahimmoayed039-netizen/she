@@ -29,6 +29,7 @@
       "renderer/**",
       "build/icon.png",
       "firebase-key.json",
+      "stt-key.txt",
       "package.json"
     ],
     "win": {

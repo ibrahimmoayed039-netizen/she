@@ -86,7 +86,7 @@ function chDigest(cs, now, cloud) {
     topics.forEach(([k, v]) => out.push(chLine('«' + k + '»', v, now)));
   }
 
-  const spots = [...chGroup(cs, (c) => ((c.area || c.sector || c.branch) ? (c.area || c.sector || c.branch) + ' / ' + (c.department || '؟') : '')).entries()]
+  const spots = [...chGroup(cs, (c) => ((c.area || c.sector || c.branch) ? areaName(c.area || c.sector || c.branch) + ' / ' + (c.department || '؟') : '')).entries()]
     .filter(([, v]) => v.length >= 2).sort((a, b) => b[1].length - a[1].length).slice(0, cloud ? 15 : 8);
   if (spots.length) { out.push('', '## المناطق التي تكررت فيها الشكاوى (منطقة / قسم)'); spots.forEach(([k, v]) => out.push(chLine(k, v, now))); }
 
@@ -98,7 +98,7 @@ function chDigest(cs, now, cloud) {
   lines.forEach((c, n) => {
     const i = jobInfo(c, now);
     const t = String(c.title || c.aiSummary || c.text || '').replace(/\s+/g, ' ').slice(0, 70);
-    out.push(['#' + (n + 1), new Date(c.createdMs).toISOString().slice(0, 10), c.department || '؟', c.area || c.sector || c.branch || '-', t, STATUS[c.status] || c.status,
+    out.push(['#' + (n + 1), new Date(c.createdMs).toISOString().slice(0, 10), c.department || '؟', areaName(c.area || c.sector || c.branch) || '-', t, STATUS[c.status] || c.status,
       c.status === 'resolved' && i.dur !== null ? fmtD(i.dur) : c.status === 'new' ? '-' : 'مفتوحة منذ ' + fmtD(i.age || 0)].join(' | '));
   });
   if (days && !cs.length) out.push('لا توجد شكاوى في هذه الفترة.');

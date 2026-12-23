@@ -13,9 +13,9 @@ const store = new Store({
     ollamaModel: '',
     embedModel: 'bge-m3', // نموذج التشابه لاقتراح المواد
     localImages: false,
-    sttUrl: 'https://api.openai.com/v1/audio/transcriptions', // أي خدمة متوافقة مع واجهة OpenAI (OpenAI أو Groq أو خادم محلي)
+    sttUrl: 'https://api.groq.com/openai/v1/audio/transcriptions', // أي خدمة متوافقة مع واجهة OpenAI (OpenAI أو Groq أو خادم محلي)
     sttKey: '',
-    sttModel: 'whisper-1',
+    sttModel: 'whisper-large-v3',
     serviceAccountPath: '',
     auto: true,
     usePriority: true, // تحديد الأولوية تلقائياً (إن أُلغي تُوجَّه الشكاوى بلا أولوية)
@@ -565,14 +565,27 @@ ipcMain.handle('scan:import', async () => {
 // يرسل الملف الصوتي إلى خدمة تفريغ متوافقة مع واجهة OpenAI (POST /v1/audio/transcriptions):
 // OpenAI (whisper-1) أو Groq (whisper-large-v3) أو خادم محلي مجاني مثل faster-whisper-server بلا مفتاح.
 const isLocalUrl = (u) => /^https?:\/\/(localhost|127\.|10\.|192\.168\.|\[::1\])/i.test(u);
+const GROQ_STT_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
+// مفتاح Groq المدمج وقت البناء (ملف stt-key.txt، لا يُكتب في الكود)
+function builtinSttKey() {
+  try { return fs.readFileSync(path.join(__dirname, 'stt-key.txt'), 'utf8').trim(); } catch { return ''; }
+}
+function sttConfig() {
+  let url = String(store.get('sttUrl') || '').trim();
+  let model = String(store.get('sttModel') || '').trim() || 'whisper-large-v3';
+  let key = String(store.get('sttKey') || '').trim();
+  // المفتاح المدمج لا يُرسل إلا إلى Groq (أو يحل محل إعداد OpenAI القديم الافتراضي)
+  if (!key && /^https:\/\/api\.(groq|openai)\.com\//.test(url)) key = builtinSttKey();
+  if (key.startsWith('gsk_') && url.startsWith('https://api.openai.com/')) { url = GROQ_STT_URL; model = 'whisper-large-v3'; }
+  return { url, key, model };
+}
 async function transcribe(d) {
-  const url = String(store.get('sttUrl') || '').trim();
-  const key = String(store.get('sttKey') || '').trim();
+  const { url, key, model } = sttConfig();
   if (!url) throw new Error('عنوان خدمة تفريغ الصوت غير مضبوط');
   if (!key && !isLocalUrl(url)) throw new Error('مفتاح خدمة تفريغ الصوت غير مضبوط (الإعدادات)');
   const fd = new FormData();
   fd.append('file', new Blob([Buffer.from(d.voiceB64, 'base64')], { type: 'audio/mp4' }), 'voice.m4a');
-  fd.append('model', String(store.get('sttModel') || 'whisper-1'));
+  fd.append('model', model);
   fd.append('language', 'ar');
   fd.append('response_format', 'json');
   const res = await fetch(url, { method: 'POST', headers: key ? { authorization: 'Bearer ' + key } : {}, body: fd, signal: AbortSignal.timeout(60000) });
