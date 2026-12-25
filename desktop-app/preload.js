@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('api', {
   suggestMaterials: (id) => ipcRenderer.invoke('materials:suggest', id),
   forecastMaterials: () => ipcRenderer.invoke('materials:forecast'),
   chatAsk: (msgs, digestCloud, digestLocal) => ipcRenderer.invoke('chat:ask', msgs, digestCloud, digestLocal),
+  chatStop: () => ipcRenderer.invoke('chat:stop'),
+  onChatPartial: (cb) => ipcRenderer.on('chat:partial', (_, d) => cb(d)),
   chatsList: () => ipcRenderer.invoke('chats:list'),
   chatsSave: (conv) => ipcRenderer.invoke('chats:save', conv),
   chatsDelete: (id) => ipcRenderer.invoke('chats:delete', id),

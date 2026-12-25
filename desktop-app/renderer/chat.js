@@ -220,6 +220,21 @@ function chatPaint() {
   if (inp && !chat.busy) inp.focus();
 }
 
+// نص الانتظار: الإجابة الجزئية وعدّاد الثواني
+function chatWaitText() {
+  const sec = Math.floor((Date.now() - chat.since) / 1000);
+  const state = chat.part ? '✍️ يكتب' : chat.thinking ? '🤔 النموذج يفكّر' : '⏳ جارٍ التحليل';
+  return (chat.part ? chPlain({ content: chat.part }).replace(/\[\[[^\]|]*\|?/g, '') + '\n\n' : '') + state + '... ' + sec + ' ثانية';
+}
+function chatWaitPaint() {
+  const el = document.getElementById('chat-wait'), log = document.getElementById('chat-log');
+  if (!el) return;
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  el.textContent = chatWaitText();
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+window.api.onChatPartial((d) => { if (!chat.busy) return; chat.part = d.text; chat.thinking = d.thinking; chatWaitPaint(); });
+
 async function chatSend(text) {
   text = String(text || '').trim();
   if (!text || chat.busy) return;
@@ -227,17 +242,24 @@ async function chatSend(text) {
   chat.msgs.push({ role: 'user', content: text });
   chat.draft = '';
   chat.busy = true;
+  chat.part = '';
+  chat.thinking = false;
+  chat.since = Date.now();
+  chat.stopped = false;
+  const tick = setInterval(chatWaitPaint, 1000);
   chatPaint();
   let r;
   try {
     if (text === CHAT_MAT_Q || /(مواد|مادة|مستلزمات)/.test(text)) {
       await matForecastEnsure();
     }
+    if (chat.stopped) throw new Error('أُوقفت الإجابة'); // أُوقفت أثناء تجهيز المواد
     const cs = chScope(), now = Date.now();
     const ids = chRefs(cs);
     r = await window.api.chatAsk(chat.msgs.map((m) => ({ role: m.role, content: m.role === 'assistant' ? chPlain(m) : m.content })), chDigest(cs, now, true), chDigest(cs, now, false));
     if (r && r.ok) r.links = chLinksOf(r.text, ids);
   } catch (e) { r = { ok: false, error: e.message || String(e) }; }
+  clearInterval(tick);
   if (r && r.ok) {
     chat.msgs.push({ role: 'assistant', content: r.text, via: r.via, links: r.links });
     try { await chSave(); } catch (e) { chat.err = 'تعذّر حفظ المحادثة: ' + e.message; }
@@ -264,7 +286,8 @@ function renderChat() {
   const bubbles = chat.msgs.map((m) => h('div', { class: 'chat-msg ' + (m.role === 'user' ? 'me' : 'ai') },
     h('div', { class: 'chat-who' }, m.role === 'user' ? '🧑‍💼 أنت' : '🤖 المساعد' + (m.via ? ' (' + m.via + ')' : '')),
     h('div', { class: 'chat-txt' }, ...chRich(m))));
-  if (chat.busy) bubbles.push(h('div', { class: 'chat-msg ai wait' }, h('div', { class: 'chat-txt' }, '⏳ جارٍ التحليل...')));
+  if (chat.busy) bubbles.push(h('div', { class: 'chat-msg ai wait' }, h('div', { class: 'chat-txt', id: 'chat-wait' }, chatWaitText()),
+    h('button', { class: 'act org-btn', onclick: () => { chat.stopped = true; window.api.chatStop(); } }, '⏹ إيقاف')));
   if (!chat.msgs.length) bubbles.push(h('div', { class: 'chat-hello' },
     h('b', {}, '👋 اسألني عن الشكاوى المتكررة ومدة حلها'),
     h('p', { class: 'small' }, 'أطّلع على بيانات النظام الحالية (' + cs.length + ' شكوى في الفترة المختارة) وأحسب التكرار والمدد. اختر سؤالاً من الأسفل أو اكتب سؤالك.')));
